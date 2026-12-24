@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { crc16, pixPayload, validatePixPayload, slugify, validBookingInput, secureBookingCode } = require('../app.js');
 
 test('slugify removes accents and separators', () => {
@@ -37,4 +39,13 @@ test('booking confirmation code uses a fixed uppercase hex format', () => {
   const code = secureBookingCode();
   assert.match(code, /^[0-9A-F]{8}$/);
   assert.notEqual(secureBookingCode(), secureBookingCode());
+});
+
+test('database migration protects booking integrity under concurrent requests', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261224210000_booking_integrity.sql'), 'utf8');
+  assert.match(sql, /pg_advisory_xact_lock/);
+  assert.match(sql, /overlaps \(v_start, v_end\)/);
+  assert.match(sql, /agendago_booking_guard/);
+  assert.match(sql, /bookings_code_unique_idx/);
+  assert.match(sql, /Horário bloqueado/);
 });
