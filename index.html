@@ -1,0 +1,41 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgendaGo — agendamento online</title><meta name="description" content="Seus clientes marcam horário sozinhos, a qualquer hora.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#101828;--mut:#667085;--line:#eaecf0;--bg:#f7f8fa;--acc:#2451e6;--acc2:#ff6b5e;--ok:#067647;--bad:#b42318;--r:18px}
+*{box-sizing:border-box}body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+main{max-width:680px;margin:auto;padding:20px 16px 90px}h1{font-size:28px;letter-spacing:-.5px;margin:8px 0}h2{font-size:20px;margin:4px 0 10px}h3{margin:14px 0 8px}
+p{line-height:1.5}.mut{color:var(--mut);font-size:14px}.small{font-size:12px;color:var(--mut)}
+.logo{font-weight:800;font-size:22px}.logo b{color:var(--acc)}.logo i{color:var(--acc2);font-style:normal}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px;margin:14px 0}
+.btn{display:block;width:100%;background:var(--acc);color:#fff;border:0;border-radius:14px;padding:15px;font:inherit;font-weight:700;cursor:pointer;text-align:center;text-decoration:none}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}.btn.soft{background:#eef2ff;color:var(--acc)}.btn.danger{background:#fff1f0;color:var(--bad)}.btn.sm{width:auto;display:inline-block;padding:9px 14px;border-radius:10px;font-size:14px}
+.btn:disabled{opacity:.5}.row{display:flex;gap:10px}.row>*{flex:1}.mt{margin-top:12px}
+input,select,textarea{width:100%;padding:13px;margin:5px 0 13px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff}
+label{font-size:14px;font-weight:600}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.plan{border:2px solid var(--line);border-radius:16px;padding:16px 10px;text-align:center;cursor:pointer;background:#fff}
+.plan.on{border-color:var(--acc);background:#eef2ff}.plan b{font-size:20px}.plan .tag{font-size:11px;color:var(--acc);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:10px 14px;cursor:pointer;font:inherit;font-size:14px}
+.chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}.chip:disabled{opacity:.35;text-decoration:line-through}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}.cal .dow{font-size:11px;color:var(--mut);font-weight:700;padding:4px}
+.day{border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px 0;cursor:pointer;font:inherit;position:relative}
+.day.on{background:var(--acc);color:#fff;border-color:var(--acc)}.day.off{opacity:.3;cursor:default}.day .dot{display:block;width:5px;height:5px;border-radius:50%;background:var(--acc2);margin:3px auto 0}
+.day.on .dot{background:#fff}.calhead{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
+.nav{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#fffffff2;backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:999px;padding:6px;display:flex;gap:4px;box-shadow:0 8px 30px #0002;z-index:9;max-width:96vw;overflow:auto}
+.nav button{border:0;background:transparent;padding:10px 14px;border-radius:999px;font:inherit;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+.nav button.on{background:var(--ink);color:#fff}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#eef2ff;color:var(--acc)}
+.badge.ok{background:#ecfdf3;color:var(--ok)}.badge.warn{background:#fffaeb;color:#b54708}.badge.bad{background:#fff1f0;color:var(--bad)}
+.item{border-top:1px solid var(--line);padding:13px 0}.item:first-child{border-top:0}
+.ticket{border:2px dashed var(--line);border-radius:var(--r);padding:20px;text-align:center;background:#fff}
+img.qr{width:220px;max-width:80vw;border-radius:12px}
+.hero{padding:30px 22px 18px;margin:14px 0;border-radius:24px;color:#fff;background:linear-gradient(135deg,#101828,#2451e6 65%,#ff6b5e)}.hero h1{font-size:34px;line-height:1.15}.hero .mut{color:#dbe4ff}.hero .logo{color:#fff}.hero .logo b{color:#9db8ff}
+footer{text-align:center;padding:26px}.footerlink{color:#98a2b3;font-size:12px;text-decoration:none;cursor:pointer}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;z-index:99;font-size:14px;max-width:92vw;text-align:center}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.kpi{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;text-align:center}.kpi b{font-size:19px;display:block}
+details{margin:10px 0}summary{cursor:pointer;font-weight:600;font-size:14px}
+.loginwrap{max-width:420px;margin:6vh auto 0;text-align:center}.card.login{text-align:left;padding:28px}.lock{font-size:34px;text-align:center;margin-bottom:6px}.card.login h2{text-align:center;font-size:26px}.card.login .mut{text-align:center}.passrow{display:flex;gap:8px}.passrow input{flex:1}.passrow .btn{margin:5px 0 13px}.err{background:#fff1f0;color:var(--bad);border:1px solid #fecdca;border-radius:12px;padding:12px;font-size:14px;font-weight:600}
+@media(max-width:520px){.plans{grid-template-columns:1fr}.plan{text-align:left;display:flex;justify-content:space-between;align-items:center}}
+</style></head><body><main><div id="app"></div>
+<footer><a class="footerlink" href="/?master=1">Master</a> · <a class="footerlink" onclick="go('/')">AgendaGo</a></footer></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="app.js"></script></body></html>
