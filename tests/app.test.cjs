@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { crc16, pixPayload, validatePixPayload, slugify } = require('./app.js');
+const { crc16, pixPayload, validatePixPayload, slugify } = require('../app.js');
 
 test('slugify removes accents and separators', () => {
   assert.equal(slugify('Clínica São José'), 'clinicasaojose');
