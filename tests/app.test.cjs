@@ -58,7 +58,7 @@ test('Master data API requires a server-side token and service-role credential',
   assert.match(api, /case 'list'/);
   assert.match(api, /case 'approve'/);
   assert.match(api, /case 'renew'/);
-  assert.doesNotMatch(api, /body\\.table|body\\.query/);
+  assert.doesNotMatch(api, /body\.table|body\.query/);
 });
 
 test('Master UI no longer reads or writes Supabase tables directly', () => {
@@ -68,5 +68,5 @@ test('Master UI no longer reads or writes Supabase tables directly', () => {
   assert.ok(start >= 0 && end > start);
   const master = app.slice(start, end);
   assert.match(master, /masterRequest/);
-  assert.doesNotMatch(master, /sb\\.from\\(/);
+  assert.doesNotMatch(master, /sb\.from\(/);
 });
