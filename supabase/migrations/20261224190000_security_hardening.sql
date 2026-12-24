@@ -71,6 +71,7 @@ create policy bookings_public_create on public.bookings
     and booking_date >= current_date
     and code ~ '^[0-9A-F]{8}$'
     and exists (select 1 from public.companies c where c.slug=bookings.company_slug and c.status='active')
+    and exists (select 1 from public.services s where s.company_slug=bookings.company_slug and s.name=bookings.service_name and s.active=true)
   );
 create policy bookings_owner_all on public.bookings
   for all to authenticated
