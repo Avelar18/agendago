@@ -26,7 +26,6 @@ function secureBookingCode(){
 }
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3500)}
 window.go=u=>location.href=u;
-async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 // ---- Pix BR Code + validação (estilo pix-utils, sem dependência)
 function crc16(str){let c=0xffff;for(let i=0;i<str.length;i++){c^=str.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=c&0x8000?(c<<1)^0x1021:c<<1;c&=0xffff}return c.toString(16).toUpperCase().padStart(4,'0')}
 function pixPayload(key,name,amount){key=String(key||'').trim();name=String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ]/g,'').trim().toUpperCase().slice(0,25);amount=Number(amount);if(!key||!name||!(amount>0))return'';const f=(id,v)=>id+String(v.length).padStart(2,'0')+v;const gui=f('00','br.gov.bcb.pix')+f('01',key);let p=f('00','01')+f('26',gui)+f('52','0000')+f('53','986')+f('54',amount.toFixed(2))+f('58','BR')+f('59',name)+f('60','BRASILIA')+f('62',f('05','***'))+'6304';return p+crc16(p)}
