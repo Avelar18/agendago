@@ -71,7 +71,8 @@ export default async function handler(req,res){
         const c=await one('companies','select=*&slug=eq.'+encodeURIComponent(body.slug));
         if(!c)return json(res,404,{ok:false,error:'Empresa não encontrada.'});
         const pend=await one('payments','select=*&company_slug=eq.'+encodeURIComponent(body.slug)+'&status=eq.pending&order=created_at.desc&limit=1');
-        const months=Number(pend?.plan_months)||Number(c.plan_months)||1,amount=Number(pend?.amount)||Number(c.plan_value);
+        if(!pend)return json(res,409,{ok:false,error:'Sem pagamento pendente para renovar. Peça à lojista tocar em Já paguei.'});
+        const months=Number(pend.plan_months)||1,amount=Number(pend.amount);
         const base=c.paid_until&&c.paid_until>=today()?c.paid_until:today();
         const paidUntil=addMonths(base,months);
         await db('companies?slug=eq.'+encodeURIComponent(body.slug),'PATCH',{status:'active',paid_until:paidUntil,plan_months:months,plan_value:amount});

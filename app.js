@@ -29,7 +29,7 @@ function secureBookingCode(){
  globalThis.crypto.getRandomValues(bytes);
  return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').slice(0,12).toUpperCase();
 }
-function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3500)}
+function toast(m){const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3500)}
 window.go=u=>location.href=u;
 // ---- Pix BR Code + validação (estilo pix-utils, sem dependência)
 function crc16(str){let c=0xffff;for(let i=0;i<str.length;i++){c^=str.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=c&0x8000?(c<<1)^0x1021:c<<1;c&=0xffff}return c.toString(16).toUpperCase().padStart(4,'0')}
@@ -96,7 +96,7 @@ window.register=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.<
  <label>Serviços (um por linha: nome - preço)<textarea name="services" id="svc" rows="4" required></textarea></label>
  <label>Senha<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
  <p class="small">Use um e-mail válido. Ele será seu login e poderá ser usado para recuperar o acesso.</p>
- <label style="font-weight:400"><input type="checkbox" required style="width:auto"> Aceito os termos e o uso dos meus dados para operar a agenda (LGPD).</label>
+ <label style="font-weight:400"><input type="checkbox" required style="width:auto"> Aceito os <a href="#" onclick="event.preventDefault();termsPage()">termos e a privacidade</a> e o uso dos meus dados para operar a agenda (LGPD).</label>
  <button class="btn mt">Criar conta</button></form></div>
  <button class="btn ghost" onclick="sales()">Voltar</button>`;fillServices('salao')};
 window.fillServices=k=>{$('#svc').value=theme(k).services.map(s=>s[0]+' - '+s[2]).join('\n')};
@@ -380,5 +380,6 @@ window.renewCo=async slug=>{try{const j=await masterRequest('renew',{slug});toas
 window.setCoStatus=async(slug,status)=>{if(status==='suspended'&&!confirm('Suspender esta empresa? O link para de aceitar agendamentos.'))return;try{await masterRequest('status',{slug,status});toast('Status atualizado');masterTab('empresas')}catch(e){toast(e.message)}};
 window.finAdd=async e=>{e.preventDefault();const f=new FormData(e.target);try{await masterRequest('financial-entry',{kind:f.get('kind'),description:f.get('description'),amount:Number(f.get('amount'))});masterTab('financeiro')}catch(err){toast(err.message)}};
 window.resolveSup=async id=>{try{await masterRequest('resolve-support',{id});masterTab('suporte')}catch(e){toast(e.message)}};
+window.termsPage=()=>{$('#app').innerHTML='<div class="card"><h2>Termos e privacidade</h2><p class="mut">O AgendaGo organiza agendamentos do seu negócio. Você é responsável pelos serviços, preços e horários cadastrados. A assinatura é ativada após conferência manual do Pix pelo dono; sem pagamento, o link fica pausado.</p><p class="mut">Dados coletados: nome do negócio, responsável, WhatsApp, e-mail de acesso, serviços e agendamentos (nome/WhatsApp do cliente), usados só para operar a agenda e suporte. Não vendemos dados. Você pode pedir correção/exclusão pelo suporte no WhatsApp.</p><button class="btn" onclick="go(\'/\')">Voltar</button></div>'};
 if(typeof document!=='undefined')init();
 if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc,normalizeWhatsapp,waLink,extractSlug,statusLabel};
