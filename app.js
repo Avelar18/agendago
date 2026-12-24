@@ -6,11 +6,18 @@ const slugify=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
 const dstr=d=>{const x=new Date(d);return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')},br=d=>d?new Date(d+'T12:00').toLocaleDateString('pt-BR'):'-';
 function validBookingInput({name,whatsapp,date,time}={}){
- return typeof name==='string'&&name.trim().length>=2&&name.trim().length<=120
-  &&typeof whatsapp==='string'&&/^\d{10,13}$/.test(whatsapp)
-  &&typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)
-  &&!Number.isNaN(Date.parse(date+'T12:00:00'))
-  &&typeof time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+ if(typeof name!=='string'||name.trim().length<2||name.trim().length>120)return false;
+ if(typeof whatsapp!=='string'||whatsapp.length<10||whatsapp.length>13)return false;
+ for(const digit of whatsapp)if(digit<'0'||digit>'9')return false;
+ if(typeof date!=='string')return false;
+ const parts=date.split('-').map(Number);
+ if(parts.length!==3||parts.some(n=>!Number.isInteger(n)))return false;
+ const [year,month,day]=parts;
+ const parsed=new Date(year,month-1,day);
+ if(parsed.getFullYear()!==year||parsed.getMonth()!==month-1||parsed.getDate()!==day)return false;
+ if(typeof time!=='string')return false;
+ const clock=time.split(':').map(Number);
+ return clock.length===2&&clock.every(Number.isInteger)&&clock[0]>=0&&clock[0]<=23&&clock[1]>=0&&clock[1]<=59;
 }
 function secureBookingCode(){
  const bytes=new Uint8Array(8);
