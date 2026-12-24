@@ -130,3 +130,10 @@ test('Supabase Auth password recovery is wired to a dedicated reset route', () =
   assert.match(app, /completePasswordReset/);
   assert.match(app, /updateUser\(\{password:/);
 });
+
+test('legacy SHA-256 browser password handling is fully removed', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  assert.doesNotMatch(app, /async function sha/);
+  assert.doesNotMatch(app, /password_hash/);
+  assert.match(app, /Confirme seu e-mail antes de entrar/);
+});
