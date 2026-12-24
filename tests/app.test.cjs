@@ -49,3 +49,11 @@ test('release package is versioned as 2.0.0', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
   assert.equal(pkg.version, '2.0.0');
 });
+
+test('release runbook documents the ordered migration and safe deploy boundary', () => {
+  const readme = fs.readFileSync(path.join(__dirname, '../README.md'), 'utf8');
+  assert.match(readme, /AgendaGo Web v2\.0\.0/);
+  assert.ok(readme.indexOf('0001_agendago.sql') < readme.indexOf('20261224190000_security_hardening.sql'));
+  assert.ok(readme.indexOf('20261224190000_security_hardening.sql') < readme.indexOf('20261224210000_booking_integrity.sql'));
+  assert.match(readme, /Não aplique as migrações até decidir iniciar o deploy/);
+});
