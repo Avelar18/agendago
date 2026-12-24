@@ -25,3 +25,25 @@ test('invalid Pix input is rejected', () => {
 });
 
 test('esc neutralizes XSS incl. single quote',()=>{assert.equal(esc(`<a href='x' onclick="y">&`),"&lt;a href=&#39;x&#39; onclick=&quot;y&quot;&gt;&amp;")});
+
+test('v2 release disables the legacy custom-auth API route', () => {
+  const legacy = fs.readFileSync(path.join(__dirname, '../api/data.js'), 'utf8');
+  assert.match(legacy, /status\(410\)/);
+  assert.doesNotMatch(legacy, /SUPABASE_SERVICE_ROLE_KEY|password_hash|verifyToken/);
+});
+test('v2 page loads the Supabase client before the application', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  assert.ok(html.indexOf('@supabase/supabase-js@2') < html.indexOf('src="app.js"'));
+});
+test('Vercel CSP allows only the configured Supabase project and required static assets', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8'));
+  const csp = config.headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
+  assert.match(csp, /https:\/\/yfqcpornbgdreryuzjor\.supabase\.co/);
+  assert.match(csp, /https:\/\/cdn\.jsdelivr\.net/);
+  assert.match(csp, /https:\/\/api\.qrserver\.com/);
+  assert.match(csp, /frame-ancestors 'none'/);
+});
+test('release package is versioned as 2.0.0', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+  assert.equal(pkg.version, '2.0.0');
+});
