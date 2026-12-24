@@ -36,7 +36,7 @@ The previous pilot migration granted unconditional read/write access to anonymou
 - Rate limiting and abuse protection for signup, public booking, support and booking lookup/cancellation.
 - End-to-end tests against a staging Supabase project, including cross-tenant negative tests.
 - Review Master payment/renewal operations for atomicity and add audit logging.
-- Configure and test password recovery and e-mail delivery.
+- Configure and test production e-mail delivery and the allowed redirect URL for password recovery.
 - Review privacy/retention, backups, monitoring and incident response.
 
 The Supabase project was inspected and had no public tables or registered migrations at the time of this work. No user accounts or business records were deleted, and no database migration has been applied by this branch update. This branch is not a production deployment.
