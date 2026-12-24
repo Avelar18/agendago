@@ -6,10 +6,7 @@ function token(pass){const exp=Date.now()+12*3600*1000;return exp+'.'+crypto.cre
 function valid(t,pass){const[exp,sig]=String(t||'').split('.');if(!exp||!sig||+exp<Date.now())return false;
  const want=crypto.createHmac('sha256',pass).update(exp).digest('hex');
  return sig.length===want.length&&crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(want))}
-const hits=new Map();
 export default function handler(req,res){
- const ip=String(req.headers['x-forwarded-for']||'').split(',')[0]||'local',now=Date.now(),a=(hits.get(ip)||[]).filter(x=>now-x<60000);a.push(now);hits.set(ip,a);
- if(req.method==='POST'&&a.length>10)return res.status(429).json({ok:false,error:'Muitas tentativas. Aguarde um minuto.'});
  const pass=process.env.MASTER_PASSWORD||'',user=(process.env.MASTER_USER||'master').trim().toLowerCase();
  if(req.method==='GET')return res.json({configured:!!pass});
  if(req.method!=='POST')return res.status(405).json({ok:false,error:'Método não permitido.'});
