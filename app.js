@@ -247,6 +247,43 @@ async function doLoginInner(e){const f=new FormData(e.target);
  const active=comp.status==='active'&&!(comp.paid_until&&new Date(comp.paid_until+'T23:59')<new Date());
  lojistaTab(active?'agenda':'assinatura')};
 window.lojOut=async()=>{try{if(sb)await sb.auth.signOut()}finally{loj=null;comp=null;sessionStorage.removeItem('loj');home()}};
+
+// ---- Agenda da lojista: calendário mensal (quem + horário) + detalhe do dia
+let lojCal={cursor:new Date(),day:dstr(new Date()),list:[],services:[],upcoming:0};
+function groupBookingsByDay(list){const m={};for(const b of list||[]){if(!b||!b.booking_date)continue;(m[b.booking_date]=m[b.booking_date]||[]).push(b)}for(const k in m)m[k].sort((a,b)=>String(a.booking_time).localeCompare(String(b.booking_time)));return m}
+const firstName=n=>String(n||'Cliente').trim().split(/\s+/)[0];
+function endTime(b){const svc=lojCal.services.find(x=>x.name===b.service_name),dur=Math.max(15,Number(svc?.duration_min)||60),t=minutesOf(b.booking_time)+dur;return String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
+function lojAgendaHTML(){
+ const y=lojCal.cursor.getFullYear(),m=lojCal.cursor.getMonth(),today=dstr(new Date());
+ const byDay=groupBookingsByDay(lojCal.list),first=new Date(y,m,1),start=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+ const todayCount=(byDay[today]||[]).filter(b=>b.status!=='cancelled').length;
+ let cells=['seg','ter','qua','qui','sex','sáb','dom'].map(d=>`<div class="dow">${d}</div>`).join('')+'<div></div>'.repeat(start);
+ for(let d=1;d<=days;d++){const ds=dstr(new Date(y,m,d)),all=byDay[ds]||[],act=all.filter(b=>b.status!=='cancelled');
+  cells+=`<button type="button" class="lojday ${ds===lojCal.day?'on':''} ${ds===today?'today':''} ${ds<today?'past':''}" onclick="lojCalPick('${ds}')" aria-label="${br(ds)}: ${act.length} agendamento(s)"><span class="dnum">${d}</span>${act.slice(0,2).map(b=>`<span class="lentry"><b>${esc(b.booking_time)}</b> ${esc(firstName(b.client_name))}</span>`).join('')}${act.length>2?`<span class="lmore">+${act.length-2} mais</span>`:''}</button>`}
+ const dayList=byDay[lojCal.day]||[],dayAct=dayList.filter(b=>b.status!=='cancelled');
+ const dayLabel=new Date(lojCal.day+'T12:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+ return `<div class="kpis"><div class="kpi"><b>${todayCount}</b><span class="mut">hoje</span></div>
+  <div class="kpi"><b>${lojCal.upcoming}</b><span class="mut">próximos</span></div>
+  <div class="kpi"><b>${br(comp.paid_until)}</b><span class="mut">vencimento</span></div></div>
+  <div class="card"><div class="calhead"><button class="btn ghost sm" onclick="lojCalMove(-1)" aria-label="Mês anterior">‹</button>
+  <b style="text-transform:capitalize">${lojCal.cursor.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</b>
+  <button class="btn ghost sm" onclick="lojCalMove(1)" aria-label="Próximo mês">›</button></div>
+  <div class="lojcal">${cells}</div>
+  <button class="btn soft sm mt" onclick="lojCalToday()">Hoje</button></div>
+  <div class="card"><h3 style="text-transform:capitalize">${dayLabel}</h3>
+  <p class="mut">${dayAct.length?dayAct.length+' agendamento(s)':'Nenhum agendamento neste dia.'}</p>
+  ${dayList.map(b=>`<div class="item ${b.status==='cancelled'?'cancelled':''}"><div class="slot"><b>${esc(b.booking_time)}–${endTime(b)}</b><div><b>${esc(b.client_name)}</b><br><span class="mut">${esc(b.service_name)} · ${esc(b.client_whatsapp)} · código ${esc(b.code||'')}</span></div>
+  <span class="badge ${b.status==='cancelled'?'bad':'ok'}">${statusLabel(b.status)}</span></div>
+  ${b.status!=='cancelled'?`<div class="row mt"><a class="btn soft sm" target="_blank" rel="noopener" href="${waLink(b.client_whatsapp)}">WhatsApp</a>
+  <button class="btn danger sm" onclick="lojCancel('${b.id}')">Cancelar</button></div>`:''}</div>`).join('')}</div>
+  <div class="card"><h3>Lançar manual (balcão/telefone)</h3><form onsubmit="manualBook(event)">
+  <label>Cliente<input name="name" required></label><label>WhatsApp<input name="whatsapp" required></label>
+  <label>Serviço<input name="service" required></label><div class="row"><div><label>Data<input type="date" name="date" required value="${lojCal.day<today?today:lojCal.day}"></label></div>
+  <div><label>Hora<input type="time" name="time" required></label></div></div><button class="btn">Lançar</button></form></div>`}
+window.lojCalPick=ds=>{lojCal.day=ds;const el=$('#lojAgenda');if(el)el.innerHTML=lojAgendaHTML()};
+window.lojCalMove=n=>{lojCal.cursor=new Date(lojCal.cursor.getFullYear(),lojCal.cursor.getMonth()+n,1);const t=new Date();lojCal.day=(lojCal.cursor.getFullYear()===t.getFullYear()&&lojCal.cursor.getMonth()===t.getMonth())?dstr(t):dstr(lojCal.cursor);lojistaTab('agenda')};
+window.lojCalToday=()=>{lojCal.cursor=new Date();lojCal.day=dstr(new Date());lojistaTab('agenda')};
+
 function lojNav(tab){return `<nav class="nav">${[['assinatura','Assinatura'],['agenda','Agenda'],['servicos','Serviços'],['bloqueios','Bloqueios'],['ajustes','Ajustes']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="lojistaTab('${k}')">${l}</button>`).join('')}<button onclick="lojOut()">Sair</button></nav>`}
 window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
  comp=(await sb.from('companies').select('*').eq('slug',comp.slug).maybeSingle()).data||comp;
@@ -260,20 +297,14 @@ window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
   <h3>Forma de pagamento</h3><button class="btn" onclick="showPix()">Pagar com Pix</button>
   <div id="pix" class="mt"></div>
   <button class="btn ghost mt" onclick="home()">Continuar depois</button></div>`}
- if(tab==='agenda'){const list=(await sb.from('bookings').select('*').eq('company_slug',comp.slug).gte('booking_date',dstr(new Date())).order('booking_date').order('booking_time')).data||[];
-  const today=list.filter(b=>b.booking_date===dstr(new Date())&&b.status!=='cancelled');
-  body=`<div class="kpis"><div class="kpi"><b>${today.length}</b><span class="mut">hoje</span></div>
-  <div class="kpi"><b>${list.filter(b=>b.status!=='cancelled').length}</b><span class="mut">próximos</span></div>
-  <div class="kpi"><b>${br(comp.paid_until)}</b><span class="mut">vencimento</span></div></div>
-  <div class="card"><h3>Próximos agendamentos</h3>${list.map(b=>`<div class="item"><b>${br(b.booking_date)} ${b.booking_time}</b> — ${esc(b.service_name)}<br>
-  <span class="mut">${esc(b.client_name)} · ${esc(b.client_whatsapp)} · código ${esc(b.code||'')}</span>
-  <span class="badge ${b.status==='cancelled'?'bad':'ok'}">${statusLabel(b.status)}</span>
-  ${b.status!=='cancelled'?`<div class="row mt"><a class="btn soft sm" target="_blank" rel="noopener" href="${waLink(b.client_whatsapp)}">WhatsApp</a>
-  <button class="btn danger sm" onclick="lojCancel('${b.id}')">Cancelar</button></div>`:''}</div>`).join('')||'<p class="mut">Nenhum agendamento ainda. Compartilhe seu link!</p>'}</div>
-  <div class="card"><h3>Lançar manual (balcão/telefone)</h3><form onsubmit="manualBook(event)">
-  <label>Cliente<input name="name" required></label><label>WhatsApp<input name="whatsapp" required></label>
-  <label>Serviço<input name="service" required></label><div class="row"><div><label>Data<input type="date" name="date" required></label></div>
-  <div><label>Hora<input type="time" name="time" required></label></div></div><button class="btn">Lançar</button></form></div>`}
+ if(tab==='agenda'){const y=lojCal.cursor.getFullYear(),m=lojCal.cursor.getMonth();
+  const from=dstr(new Date(y,m,1)),to=dstr(new Date(y,m+1,0));
+  const [bq,sq,cq]=await Promise.all([
+   sb.from('bookings').select('*').eq('company_slug',comp.slug).gte('booking_date',from).lte('booking_date',to).order('booking_date').order('booking_time'),
+   sb.from('services').select('*').eq('company_slug',comp.slug),
+   sb.from('bookings').select('id',{count:'exact',head:true}).eq('company_slug',comp.slug).gte('booking_date',dstr(new Date())).neq('status','cancelled')]);
+  lojCal.list=bq.data||[];lojCal.services=sq.data||[];lojCal.upcoming=cq.count||0;
+  body=`<div id="lojAgenda">${lojAgendaHTML()}</div>`}
  if(tab==='servicos'){const list=(await sb.from('services').select('*').eq('company_slug',comp.slug)).data||[];
   body=`<div class="card"><h3>Serviços</h3>${list.map(s=>`<div class="item"><b>${esc(s.name)}</b> <span class="mut">${s.duration_min}min · ${money(s.price)}</span>
   <button class="btn danger sm" onclick="delService('${s.id}')">Excluir</button></div>`).join('')||'<p class="mut">Nenhum serviço. Adicione abaixo.</p>'}
@@ -382,4 +413,4 @@ window.finAdd=async e=>{e.preventDefault();const f=new FormData(e.target);try{aw
 window.resolveSup=async id=>{try{await masterRequest('resolve-support',{id});masterTab('suporte')}catch(e){toast(e.message)}};
 window.termsPage=()=>{$('#app').innerHTML='<div class="card"><h2>Termos e privacidade</h2><p class="mut">O AgendaGo organiza agendamentos do seu negócio. Você é responsável pelos serviços, preços e horários cadastrados. A assinatura é ativada após conferência manual do Pix pelo dono; sem pagamento, o link fica pausado.</p><p class="mut">Dados coletados: nome do negócio, responsável, WhatsApp, e-mail de acesso, serviços e agendamentos (nome/WhatsApp do cliente), usados só para operar a agenda e suporte. Não vendemos dados. Você pode pedir correção/exclusão pelo suporte no WhatsApp.</p><button class="btn" onclick="go(\'/\')">Voltar</button></div>'};
 if(typeof document!=='undefined')init();
-if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc,normalizeWhatsapp,waLink,extractSlug,statusLabel};
+if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc,normalizeWhatsapp,waLink,extractSlug,statusLabel,groupBookingsByDay};

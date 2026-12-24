@@ -35,6 +35,13 @@ footer{text-align:center;padding:26px}.footerlink{color:#98a2b3;font-size:12px;t
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.kpi{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;text-align:center}.kpi b{font-size:19px;display:block}
 details{margin:10px 0}summary{cursor:pointer;font-weight:600;font-size:14px}
 .loginwrap{max-width:420px;margin:6vh auto 0;text-align:center}.card.login{text-align:left;padding:28px}.lock{font-size:34px;text-align:center;margin-bottom:6px}.card.login h2{text-align:center;font-size:26px}.card.login .mut{text-align:center}.passrow{display:flex;gap:8px}.passrow input{flex:1}.passrow .btn{margin:5px 0 13px}.err{background:#fff1f0;color:var(--bad);border:1px solid #fecdca;border-radius:12px;padding:12px;font-size:14px;font-weight:600}
+.lojcal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.lojcal .dow{font-size:11px;color:var(--mut);font-weight:700;text-align:center;padding:4px 0}
+.lojday{border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px 4px;cursor:pointer;font:inherit;text-align:left;min-height:74px;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.lojday .dnum{font-weight:800;font-size:14px}.lojday.today{border-color:var(--acc)}.lojday.today .dnum{color:var(--acc)}
+.lojday.on{background:#eef2ff;border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.lojday.past{opacity:.55}
+.lentry{display:block;background:var(--acc);color:#fff;border-radius:6px;padding:2px 4px;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lmore{font-size:10px;color:var(--mut);font-weight:700}.slot{display:flex;gap:12px;align-items:flex-start}.slot>b{font-size:15px;white-space:nowrap;color:var(--acc)}.slot>div{flex:1}.item.cancelled{opacity:.55}.item.cancelled .slot b{text-decoration:line-through}
+@media(max-width:520px){.lojday{min-height:62px;padding:5px 3px}.lentry{font-size:9px;padding:2px 3px}.lojcal{gap:3px}}
 @media(max-width:520px){.plans{grid-template-columns:1fr}.plan{text-align:left;display:flex;justify-content:space-between;align-items:center}.row{flex-direction:column}.kpis{grid-template-columns:repeat(3,1fr);gap:6px}.kpi{padding:10px 4px}.kpi b{font-size:15px}main{padding:14px 12px 90px}.hero h1{font-size:28px}}
 </style></head><body><main><div id="app"></div>
 <footer><a class="footerlink" href="/?master=1">Master</a> · <a class="footerlink" onclick="go('/')">AgendaGo</a></footer></main>

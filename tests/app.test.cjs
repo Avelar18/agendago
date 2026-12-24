@@ -81,3 +81,18 @@ test('sem serviços fictícios e cadastro pendente sobrevive à confirmação de
   assert.match(app, /localStorage\.setItem\('pendingCompanySignup'/);
   assert.match(app, /keepClient\(\)/);
 });
+
+test('agenda da lojista: calendário agrupa por dia ordenado por horário', () => {
+  const { groupBookingsByDay } = require('../app.js');
+  const g = groupBookingsByDay([
+    { booking_date: '2026-12-24', booking_time: '10:00', client_name: 'Maria' },
+    { booking_date: '2026-12-24', booking_time: '09:00', client_name: 'Ana' },
+    { booking_date: '2026-12-25', booking_time: '11:00', client_name: 'Bia' },
+    null, {},
+  ]);
+  assert.deepEqual(g['2026-12-24'].map(b => b.client_name), ['Ana', 'Maria']);
+  assert.equal(g['2026-12-25'].length, 1);
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  assert.match(app, /lojAgendaHTML/);
+  assert.match(app, /lojCalPick/);
+});
