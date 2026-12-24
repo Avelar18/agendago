@@ -40,7 +40,7 @@ test('v2 page loads the Supabase client before the application', () => {
 test('Vercel CSP allows only the configured Supabase project and required static assets', () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8'));
   const csp = config.headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
-  assert.match(csp, /https:\/\/yfqcpornbgdreryuzjor\.supabase\.co/);
+  assert.match(csp, /https:\/\/hjlbknwyeaipiaxrcqka\.supabase\.co/);
   assert.match(csp, /https:\/\/cdn\.jsdelivr\.net/);
   assert.match(csp, /https:\/\/api\.qrserver\.com/);
   assert.match(csp, /frame-ancestors 'none'/);
