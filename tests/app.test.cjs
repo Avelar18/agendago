@@ -49,3 +49,24 @@ test('database migration protects booking integrity under concurrent requests', 
   assert.match(sql, /bookings_code_unique_idx/);
   assert.match(sql, /Horário bloqueado/);
 });
+
+test('Master data API requires a server-side token and service-role credential', () => {
+  const api = fs.readFileSync(path.join(__dirname, '../api/master-data.js'), 'utf8');
+  assert.match(api, /Authorization/);
+  assert.match(api, /tokenValid/);
+  assert.match(api, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(api, /case 'list'/);
+  assert.match(api, /case 'approve'/);
+  assert.match(api, /case 'renew'/);
+  assert.doesNotMatch(api, /body\\.table|body\\.query/);
+});
+
+test('Master UI no longer reads or writes Supabase tables directly', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  const start = app.indexOf('window.masterTab=async tab=>');
+  const end = app.indexOf("if(typeof document!=='undefined')init();");
+  assert.ok(start >= 0 && end > start);
+  const master = app.slice(start, end);
+  assert.match(master, /masterRequest/);
+  assert.doesNotMatch(master, /sb\\.from\\(/);
+});
