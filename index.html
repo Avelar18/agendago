@@ -28,7 +28,7 @@ label{font-size:14px;font-weight:600}
 .badge.ok{background:#ecfdf3;color:var(--ok)}.badge.warn{background:#fffaeb;color:#b54708}.badge.bad{background:#fff1f0;color:var(--bad)}
 .item{border-top:1px solid var(--line);padding:13px 0}.item:first-child{border-top:0}
 .ticket{border:2px dashed var(--line);border-radius:var(--r);padding:20px;text-align:center;background:#fff}
-img.qr{width:220px;max-width:80vw;border-radius:12px}
+.qr{width:220px;max-width:80vw;margin:10px auto}.qr svg{width:100%;height:auto}
 .hero{padding:30px 22px 18px;margin:14px 0;border-radius:24px;color:#fff;background:linear-gradient(135deg,#101828,#2451e6 65%,#ff6b5e)}.hero h1{font-size:34px;line-height:1.15}.hero .mut{color:#dbe4ff}.hero .logo{color:#fff}.hero .logo b{color:#9db8ff}
 footer{text-align:center;padding:26px}.footerlink{color:#98a2b3;font-size:12px;text-decoration:none;cursor:pointer}
 .toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;z-index:99;font-size:14px;max-width:92vw;text-align:center}
@@ -38,4 +38,4 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:600;font-size:14px}
 @media(max-width:520px){.plans{grid-template-columns:1fr}.plan{text-align:left;display:flex;justify-content:space-between;align-items:center}}
 </style></head><body><main><div id="app"></div>
 <footer><a class="footerlink" href="/?master=1">Master</a> · <a class="footerlink" onclick="go('/')">AgendaGo</a></footer></main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="app.js"></script></body></html>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script><script src="app.js"></script></body></html>

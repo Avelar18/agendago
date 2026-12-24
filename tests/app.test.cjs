@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { crc16, pixPayload, validatePixPayload, slugify } = require('../app.js');
+const { crc16, pixPayload, validatePixPayload, slugify, esc } = require('../app.js');
 
 test('slugify removes accents and separators', () => {
   assert.equal(slugify('Clínica São José'), 'clinicasaojose');
@@ -23,3 +23,5 @@ test('invalid Pix input is rejected', () => {
   assert.equal(pixPayload('chave', '', 15), '');
   assert.equal(pixPayload('chave', 'AgendaGo', 0), '');
 });
+
+test('esc neutralizes XSS incl. single quote',()=>{assert.equal(esc(`<a href='x' onclick="y">&`),"&lt;a href=&#39;x&#39; onclick=&quot;y&quot;&gt;&amp;")});
