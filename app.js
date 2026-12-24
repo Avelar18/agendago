@@ -7,10 +7,10 @@ const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
 const dstr=d=>{const x=new Date(d);return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')},br=d=>d?new Date(d+'T12:00').toLocaleDateString('pt-BR'):'-';
 function validBookingInput({name,whatsapp,date,time}={}){
  return typeof name==='string'&&name.trim().length>=2&&name.trim().length<=120
-  &&typeof whatsapp==='string'&&/^\\d{10,13}$/.test(whatsapp)
-  &&typeof date==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(date)
+  &&typeof whatsapp==='string'&&/^\d{10,13}$/.test(whatsapp)
+  &&typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)
   &&!Number.isNaN(Date.parse(date+'T12:00:00'))
-  &&typeof time==='string'&&/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time);
+  &&typeof time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time);
 }
 function secureBookingCode(){
  const bytes=new Uint8Array(8);
@@ -194,7 +194,7 @@ window.pickTime=t=>{sel.time=t;renderBooking()};
 window.book=async e=>{
  e.preventDefault();
  if(!sel.service||!sel.date||!sel.time)return toast('Escolha serviço, data e horário.');
- const f=new FormData(e.target),clientName=String(f.get('name')||'').trim(),clientPhone=String(f.get('whatsapp')||'').replace(/\\D/g,'');
+ const f=new FormData(e.target),clientName=String(f.get('name')||'').trim(),clientPhone=String(f.get('whatsapp')||'').replace(/\D/g,'');
  if(!validBookingInput({name:clientName,whatsapp:clientPhone,date:sel.date,time:sel.time}))return toast('Confira seu nome, WhatsApp e horário.');
  if(!freeTimes(sel.date).includes(sel.time))return toast('Esse horário não está mais disponível. Escolha outro.');
  const code=secureBookingCode();
@@ -203,7 +203,7 @@ window.book=async e=>{
  const txt=`Agendamento confirmado — ${bk.company.name}\\n${sel.service.name} · ${br(sel.date)} às ${sel.time}\\nCódigo: ${code}`;
  $('#done').innerHTML=`<div class="ticket mt"><h3>✅ Agendado!</h3><p>${esc(sel.service.name)}<br><b>${br(sel.date)} às ${sel.time}</b><br>Código <b>${code}</b></p>
  <button class="btn soft" onclick="navigator.clipboard.writeText(${JSON.stringify(txt)});toast('Copiado')">Copiar comprovante</button>
- ${bk.company.whatsapp?`<a class="btn mt" target="_blank" href="https://wa.me/55${String(bk.company.whatsapp).replace(/\\D/g,'')}?text=${encodeURIComponent(txt)}">Avisar no WhatsApp</a>`:''}</div>`;
+ ${bk.company.whatsapp?`<a class="btn mt" target="_blank" href="https://wa.me/55${String(bk.company.whatsapp).replace(/\D/g,'')}?text=${encodeURIComponent(txt)}">Avisar no WhatsApp</a>`:''}</div>`;
  bk.bookings.push({booking_date:sel.date,booking_time:sel.time,status:'confirmed'})
 };
 window.lookup=async e=>{e.preventDefault();const f=new FormData(e.target);
