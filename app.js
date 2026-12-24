@@ -107,8 +107,8 @@ function showPix(){const el=$('#pix');if(!el)return;
  <button class="btn mt" onclick="paidNotice()">Já paguei</button>
  <p class="small">Após pagar, toque em “Já paguei”. A ativação é conferida pelo dono; você pode sair e voltar depois com seu login.</p></div>`;
  el.scrollIntoView({behavior:'smooth'})}
-window.paidNotice=async()=>{if(sb&&comp){await sb.from('payments').insert({company_slug:comp.slug,plan_months:plan.m,amount:plan.v,status:'pending'});
- await sb.from('companies').update({plan_months:plan.m,plan_value:plan.v}).eq('slug',comp.slug)}
+window.paidNotice=async()=>{if(!sb||!comp)return;const {data}=await sb.auth.getSession();const token=data?.session?.access_token;if(!token)return toast('Sua sessão expirou. Entre novamente.');
+ const r=await fetch('/api/payment-request',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({plan_months:plan.m,plan_value:plan.v})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)return toast(j.error||'Não foi possível registrar o pagamento.');
  toast('Recebido! Aguardando confirmação do Pix.');
  if(cfg.supportWhatsapp)window.open('https://wa.me/'+cfg.supportWhatsapp+'?text='+encodeURIComponent('Olá! Paguei o AgendaGo ('+(comp?comp.name:'')+', '+money(plan.v)+'). Segue meu comprovante.'),'_blank');
  lojistaTab('assinatura')};
