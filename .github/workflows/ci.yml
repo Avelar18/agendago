@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "fix/security-quality-audit"]
+    branches: ["main", "fix/security-booking-integrity"]
   pull_request:
     branches: ["main"]
 
@@ -15,4 +15,5 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - run: node --check app.js
+      - run: npm run check
+      - run: node --check api/master-auth.js
