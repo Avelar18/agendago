@@ -31,7 +31,7 @@ grant select (id,slug,name,segment,owner_name,whatsapp,plan_months,plan_value,st
   on public.companies to anon;
 grant select, insert, update on public.companies to authenticated;
 create policy companies_public_read on public.companies
-  for select to anon using (status in ('active','pending'));
+  for select to anon using (status in ('active','pending','suspended'));
 create policy companies_owner_read on public.companies
   for select to authenticated using (owner_user_id = (select auth.uid()));
 create policy companies_owner_insert on public.companies
