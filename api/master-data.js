@@ -3,7 +3,7 @@ import crypto from 'crypto';
 const json=(res,status,payload)=>res.status(status).json(payload);
 const tokenValid=(token,password)=>{
   const [exp,sig,...extra]=String(token||'').split('.');
-  if(extra.length||!/^\\d+$/.test(exp||'')||Number(exp)<Date.now()||!sig||!password)return false;
+  if(extra.length||!/^\d+$/.test(exp||'')||Number(exp)<Date.now()||!sig||!password)return false;
   const expected=crypto.createHmac('sha256',password).update(exp).digest('hex');
   const a=Buffer.from(sig),b=Buffer.from(expected);
   return a.length===b.length&&crypto.timingSafeEqual(a,b);
@@ -13,7 +13,7 @@ const validId=s=>typeof s==='string'&&/^[0-9a-f-]{36}$/i.test(s);
 const validStatus=s=>['active','suspended'].includes(s);
 
 async function db(path,method='GET',body){
-  const base=(process.env.SUPABASE_URL||'').replace(/\\/$/,'');
+  const base=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY||'';
   if(!base||!key)throw new Error('Configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nas variáveis privadas da Vercel.');
   const response=await fetch(base+'/rest/v1/'+path,{
