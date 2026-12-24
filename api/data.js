@@ -80,8 +80,12 @@ export default async function handler(req,res){
    const company=str(b.company,80),owner=str(b.owner,80),whatsapp=digits(b.whatsapp);
    const services=(Array.isArray(b.services)?b.services:[]).map(s=>str(s,80)).filter(Boolean).slice(0,20);
    if(!company||!owner||whatsapp.length<10||whatsapp.length>13||!services.length)return fail(400,'Confira empresa, responsável, WhatsApp e serviços.');
-   if(await one(`companies?slug=eq.${enc(slug)}&select=slug`))return fail(409,'Esse nome de link já existe. Ajuste o nome da empresa.');
-   if(await one(`lojistas?username=eq.${enc(username)}&select=username`))return fail(409,'Usuário já existe. Escolha outro ou faça login.');
+   const existingCo=await one(`companies?slug=eq.${enc(slug)}&select=*`),existingUser=await one(`lojistas?username=eq.${enc(username)}&select=*`);
+   if(existingCo||existingUser){ // retry idempotente: mesma empresa+usuário+senha devolve a conta
+    if(existingCo&&existingUser&&existingUser.company_slug===slug&&verifyPass(String(b.password),existingUser.password_hash)){
+     const sgn=await one(`signups?slug=eq.${enc(slug)}&order=created_at.desc&select=protocol`);
+     return res.json({ok:true,protocol:sgn?.protocol||'',company:pubCompany(existingCo),token:sign({role:'lojista',username,slug})})}
+    return fail(409,existingCo?'Esse nome de link já existe. Ajuste o nome da empresa.':'Usuário já existe. Escolha outro ou faça login.')}
    const protocol='AG'+crypto.randomBytes(3).toString('hex').toUpperCase();
    await db('companies','POST',{slug,name:company,segment,owner_name:owner,whatsapp,plan_months:months,plan_value:value,status:'pending'});
    try{await db('lojistas','POST',{company_slug:slug,username,password_hash:hashPass(String(b.password)),temporary:false});
