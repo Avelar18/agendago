@@ -290,7 +290,7 @@ window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
  <p class="mut">${theme(comp.segment).label} · plano até ${br(comp.paid_until)}</p>${body}${lojNav(tab)}`};
 window.lojCancel=async id=>{await sb.from('bookings').update({status:'cancelled'}).eq('id',id);lojistaTab('agenda')};
 window.manualBook=async e=>{e.preventDefault();const f=new FormData(e.target);
- const r=await sb.from('bookings').insert({company_slug:comp.slug,service_name:f.get('service'),client_name:f.get('name'),client_whatsapp:f.get('whatsapp'),booking_date:f.get('date'),booking_time:f.get('time'),code:Math.random().toString(36).slice(2,8).toUpperCase(),status:'confirmed'});
+ const r=await sb.from('bookings').insert({company_slug:comp.slug,service_name:f.get('service'),client_name:f.get('name'),client_whatsapp:f.get('whatsapp'),booking_date:f.get('date'),booking_time:f.get('time'),code:secureBookingCode(),status:'confirmed'});
  toast(r.error?'Horário ocupado':'Lançado');if(!r.error)lojistaTab('agenda')};
 window.addService=async e=>{e.preventDefault();const f=new FormData(e.target);
  await sb.from('services').insert({company_slug:comp.slug,name:f.get('name'),duration_min:+f.get('dur')||60,price:+f.get('price')||null,active:true});lojistaTab('servicos')};
