@@ -1,1 +1,9 @@
-{"name":"agendago-web","private":true,"scripts":{"dev":"npx serve .","check":"node --check api/config.js && node --check app.js"}}
+{
+  "name": "agendago-web",
+  "private": true,
+  "scripts": {
+    "dev": "npx serve .",
+    "check": "node --check api/config.js && node --check app.js",
+    "test": "node --test"
+  }
+}

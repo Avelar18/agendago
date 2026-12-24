@@ -4,7 +4,7 @@ let cfg={},sb=null,plan={m:1,v:15},sel={service:null,date:null,time:null},calCur
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const slugify=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'');
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
-const dstr=d=>d.toISOString().slice(0,10),br=d=>d?new Date(d+'T12:00').toLocaleDateString('pt-BR'):'-';
+const dstr=d=>{const x=new Date(d);return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')},br=d=>d?new Date(d+'T12:00').toLocaleDateString('pt-BR'):'-';
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3500)}
 window.go=u=>location.href=u;
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -127,18 +127,32 @@ async function bookingPage(slug){if(!needSb())return;
  ${c.whatsapp?`<a class="btn" target="_blank" href="https://wa.me/55${String(c.whatsapp).replace(/\D/g,'')}">Falar no WhatsApp</a>`:''}</div>`;return}
  bk.services=(await sb.from('services').select('*').eq('company_slug',slug).eq('active',true)).data||[];
  if(!bk.services.length)bk.services=theme(c.segment).services.map(s=>({name:s[0],duration_min:s[1],price:s[2]}));
- bk.bookings=(await sb.from('bookings').select('booking_date,booking_time,status').eq('company_slug',slug).neq('status','cancelled')).data||[];
+ bk.bookings=(await sb.from('bookings').select('booking_date,booking_time,status,service_name').eq('company_slug',slug).neq('status','cancelled')).data||[];
  bk.blocks=(await sb.from('blocks').select('*').eq('company_slug',slug)).data||[];
  sel={service:bk.services[0],date:null,time:null};calCursor=new Date();
  renderBooking()}
 function hoursFor(){const[a,b]=theme(bk.company.segment).hours,o=[];for(let h=a;h<b;h++){o.push(String(h).padStart(2,'0')+':00');o.push(String(h).padStart(2,'0')+':30')}return o}
-function dayBlocked(ds){const dow=new Date(ds+'T12:00').getDay();
- return bk.blocks.some(x=>(x.block_date===ds&&!x.start_time)||(x.weekly&&x.block_date&&new Date(x.block_date+'T12:00').getDay()===dow&&!x.start_time))}
+const minutesOf=t=>{const m=String(t||'').match(/^(\d{1,2}):(\d{2})/);return m?Number(m[1])*60+Number(m[2]):0};
+function appliesToDate(block,ds){if(!block.weekly)return block.block_date===ds;if(!block.block_date)return false;
+ const start=new Date(block.block_date+'T12:00:00'),target=new Date(ds+'T12:00:00');
+ return target>=start&&start.getDay()===target.getDay()}
+function dayBlocked(ds){return bk.blocks.some(x=>appliesToDate(x,ds)&&!x.start_time)}
 function freeTimes(ds){if(dayBlocked(ds))return[];
- const taken=new Set(bk.bookings.filter(b=>b.booking_date===ds).map(b=>b.booking_time));
- const now=new Date(),today=dstr(now);
- return hoursFor().filter(t=>!taken.has(t)&&!(ds===today&&t<=now.toTimeString().slice(0,5))&&
-  !bk.blocks.some(x=>x.block_date===ds&&x.start_time&&t>=x.start_time&&t<(x.end_time||'23:59')))}
+ const now=new Date(),today=dstr(now),serviceDuration=Math.max(15,Number(sel.service?.duration_min)||60);
+ const [openHour,closeHour]=theme(bk.company.segment).hours;
+ return hoursFor().filter(t=>{
+  const start=minutesOf(t),end=start+serviceDuration;
+  if(end>closeHour*60)return false;
+  if(ds===today&&start<=now.getHours()*60+now.getMinutes())return false;
+  const overlaps=(a,b,c,d)=>a<d&&c<b;
+  const booked=bk.bookings.filter(b=>b.booking_date===ds).some(b=>{
+   const bs=minutesOf(b.booking_time),known=bk.services.find(s=>s.name===b.service_name);
+   const be=bs+Math.max(15,Number(known?.duration_min)||60);
+   return overlaps(start,end,bs,be);
+  });
+  if(booked)return false;
+  return !bk.blocks.some(x=>appliesToDate(x,ds)&&x.start_time&&overlaps(start,end,minutesOf(x.start_time),minutesOf(x.end_time||'23:59')));
+ })}
 function calendarHTML(onPick){const y=calCursor.getFullYear(),m=calCursor.getMonth();
  const first=new Date(y,m,1),start=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate(),today=dstr(new Date());
  let cells=['S','T','Q','Q','S','S','D'].map(d=>`<div class="dow">${d}</div>`).join('')+'<div></div>'.repeat(start);
@@ -162,7 +176,7 @@ function renderBooking(){const c=bk.company;
  <form onsubmit="lookup(event)" class="mt"><label>Código do comprovante<input name="code" required></label>
  <label>WhatsApp<input name="whatsapp" required></label><button class="btn ghost">Consultar</button></form><div id="lk"></div></details></div>
  <footer><a class="footerlink" onclick="lojistaLogin()">Sou lojista</a></footer>`}
-window.pickService=i=>{sel.service=bk.services[i];renderBooking()};
+window.pickService=i=>{sel.service=bk.services[i];if(sel.date&&(!sel.time||!freeTimes(sel.date).includes(sel.time)))sel.time=null;renderBooking()};
 window.pickDay=ds=>{sel.date=ds;sel.time=null;renderBooking()};
 window.pickTime=t=>{sel.time=t;renderBooking()};
 window.book=async e=>{e.preventDefault();const f=new FormData(e.target),code=Math.random().toString(36).slice(2,8).toUpperCase();
