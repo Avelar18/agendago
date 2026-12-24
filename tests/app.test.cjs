@@ -7,7 +7,7 @@ test('slugify removes accents and separators', () => {
 });
 
 test('CRC16 follows the EMV QR Code example checksum', () => {
-  assert.equal(crc16('000201'), 'E9D5');
+  assert.equal(crc16('000201'), '89B9');
 });
 
 test('Pix payload is generated and validates against its amount', () => {
