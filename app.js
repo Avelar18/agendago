@@ -336,57 +336,29 @@ window.masterLogin=async e=>{e.preventDefault();const f=new FormData(e.target),b
  finally{btn.disabled=false;btn.textContent='Entrar no Master'}};
 window.masterOut=()=>{sessionStorage.removeItem('masterToken');toast('Sessão encerrada');go('/')};
 function masterNav(tab){return `<nav class="nav">${[['empresas','Empresas'],['financeiro','Financeiro'],['suporte','Suporte']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="masterTab('${k}')">${l}</button>`).join('')}<button onclick="masterOut()">Sair</button></nav>`}
-window.masterTab=async tab=>{if(!sessionStorage.masterToken)return masterGate();if(!needSb())return;let body='';
- if(tab==='empresas'){const companies=(await sb.from('companies').select('*').order('created_at',{ascending:false})).data||[];
-  const signups=(await sb.from('signups').select('*').order('created_at',{ascending:false})).data||[];
+async function masterRequest(action,data={}){const r=await fetch('/api/master-data',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sessionStorage.masterToken},body:JSON.stringify({action,...data})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error||'Falha na operação Master.');return j}
+window.masterTab=async tab=>{if(!sessionStorage.masterToken)return masterGate();let body='';try{
+ const j=await masterRequest('list',{tab});
+ if(tab==='empresas'){const companies=j.companies||[],signups=j.signups||[];
   body=`<div class="card"><h3>Empresas (${companies.length})</h3>${companies.map(c=>{const s=signups.find(x=>x.slug===c.slug);
-   return `<div class="item"><b>${esc(c.name)}</b> <span class="mut">/${c.slug} · ${theme(c.segment).label}</span><br>
-   <span class="badge ${c.status==='active'?'ok':c.status==='pending'?'warn':'bad'}">${c.status}</span>
+   return `<div class="item"><b>${esc(c.name)}</b> <span class="mut">/${esc(c.slug)} · ${theme(c.segment).label}</span><br>
+   <span class="badge ${c.status==='active'?'ok':c.status==='pending'?'warn':'bad'}">${esc(c.status)}</span>
    <span class="mut">plano ${c.plan_months}m ${money(c.plan_value)} · até ${br(c.paid_until)}${s?' · protocolo '+esc(s.protocol):''}</span>
-   <div class="row mt">${c.status!=='active'?`<button class="btn sm" onclick="approvePix('${c.slug}')">Aprovar Pix</button>`:''}
-   ${c.status==='active'?`<button class="btn soft sm" onclick="renewCo('${c.slug}')">Renovar</button>
-   <button class="btn danger sm" onclick="setCoStatus('${c.slug}','suspended')">Suspender</button>`:''}
-   ${c.status==='suspended'?`<button class="btn soft sm" onclick="setCoStatus('${c.slug}','active')">Reativar</button>`:''}
-   ${c.whatsapp?`<a class="btn ghost sm" target="_blank" href="https://wa.me/55${String(c.whatsapp).replace(/\D/g,'')}">WhatsApp</a>`:''}</div></div>`}).join('')||'<p class="mut">Nenhuma empresa ainda.</p>'}</div>`}
- if(tab==='financeiro'){const fin=(await sb.from('financial_entries').select('*').order('created_at',{ascending:false})).data||[];
-  const ent=fin.filter(x=>x.kind==='entrada').reduce((a,x)=>a+ +x.amount,0),sai=fin.filter(x=>x.kind==='saida').reduce((a,x)=>a+ +x.amount,0);
-  body=`<div class="kpis"><div class="kpi"><b>${money(ent-sai)}</b><span class="mut">saldo</span></div>
-  <div class="kpi"><b>${money(ent)}</b><span class="mut">entradas</span></div>
-  <div class="kpi"><b>${money(sai)}</b><span class="mut">saídas</span></div></div>
-  <div class="card"><h3>Lançar</h3><form onsubmit="finAdd(event)"><div class="row">
-  <div><label>Tipo<select name="kind"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></label></div>
-  <div><label>Valor<input name="amount" type="number" step="0.01" required></label></div></div>
-  <label>Descrição<input name="description" required></label><button class="btn">Lançar</button></form></div>
-  <div class="card"><h3>Histórico</h3>${fin.map(x=>`<div class="item"><span class="badge ${x.kind==='entrada'?'ok':'bad'}">${x.kind}</span>
-  <b>${money(x.amount)}</b> <span class="mut">${esc(x.description)} ${x.company_slug?'· /'+esc(x.company_slug):''} · ${new Date(x.created_at).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<p class="mut">Sem lançamentos.</p>'}</div>`}
- if(tab==='suporte'){const sup=(await sb.from('support_requests').select('*').order('created_at',{ascending:false})).data||[];
-  body=`<div class="card"><h3>Suporte (${sup.length})</h3>${sup.map(s=>`<div class="item"><b>${esc(s.name)}</b>
-  <span class="badge ${s.status==='open'?'warn':'ok'}">${s.status}</span><br><span class="mut">${esc(s.message)} · ${esc(s.protocol||'')}</span>
-  <div class="row mt"><a class="btn soft sm" target="_blank" href="https://wa.me/55${String(s.whatsapp).replace(/\D/g,'')}">Responder</a>
-  ${s.status==='open'?`<button class="btn ghost sm" onclick="resolveSup('${s.id}')">Resolver</button>`:''}</div></div>`).join('')||'<p class="mut">Sem chamados.</p>'}</div>`}
- $('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i> <span class="badge">Master</span></div><h1>Controle</h1>${body}${masterNav(tab)}`};
-window.approvePix=async slug=>{const c=(await sb.from('companies').select('*').eq('slug',slug).maybeSingle()).data;if(!c)return;
- const s=(await sb.from('signups').select('*').eq('slug',slug).order('created_at',{ascending:false}).limit(1).maybeSingle()).data;
- const end=new Date();end.setMonth(end.getMonth()+(c.plan_months||1));
- await sb.from('companies').update({status:'active',paid_until:dstr(end)}).eq('slug',slug);
- if(s)await sb.from('signups').update({status:'approved'}).eq('id',s.id);
- const existing=(await sb.from('services').select('id').eq('company_slug',slug)).data||[];
- if(!existing.length&&s&&Array.isArray(s.services)){const rows=s.services.map(l=>{const p=String(l).split('-');const price=parseFloat((p.pop()||'').replace(',','.'));
-   return{company_slug:slug,name:p.join('-').trim()||String(l),duration_min:60,price:isNaN(price)?null:price,active:true}});
-  if(rows.length)await sb.from('services').insert(rows)}
- await sb.from('payments').insert({company_slug:slug,plan_months:c.plan_months,amount:c.plan_value,status:'paid',paid_at:new Date().toISOString()});
- await sb.from('financial_entries').insert({kind:'entrada',description:'Mensalidade '+c.name,amount:c.plan_value,company_slug:slug});
- toast('Aprovado até '+br(dstr(end)));masterTab('empresas')};
-window.renewCo=async slug=>{const c=(await sb.from('companies').select('*').eq('slug',slug).maybeSingle()).data;if(!c)return;
- const base=c.paid_until&&new Date(c.paid_until)>new Date()?new Date(c.paid_until+'T12:00'):new Date();
- base.setMonth(base.getMonth()+(c.plan_months||1));
- await sb.from('companies').update({status:'active',paid_until:dstr(base)}).eq('slug',slug);
- await sb.from('payments').insert({company_slug:slug,plan_months:c.plan_months,amount:c.plan_value,status:'paid',paid_at:new Date().toISOString()});
- await sb.from('financial_entries').insert({kind:'entrada',description:'Renovação '+c.name,amount:c.plan_value,company_slug:slug});
- toast('Renovado até '+br(dstr(base)));masterTab('empresas')};
-window.setCoStatus=async(slug,status)=>{await sb.from('companies').update({status}).eq('slug',slug);masterTab('empresas')};
-window.finAdd=async e=>{e.preventDefault();const f=new FormData(e.target);
- await sb.from('financial_entries').insert({kind:f.get('kind'),description:f.get('description'),amount:+f.get('amount')});masterTab('financeiro')};
-window.resolveSup=async id=>{await sb.from('support_requests').update({status:'resolved'}).eq('id',id);masterTab('suporte')};
+   <div class="row mt">${c.status!=='active'?`<button class="btn sm" onclick="approvePix('${esc(c.slug)}')">Aprovar Pix</button>`:''}
+   ${c.status==='active'?`<button class="btn soft sm" onclick="renewCo('${esc(c.slug)}')">Renovar</button><button class="btn danger sm" onclick="setCoStatus('${esc(c.slug)}','suspended')">Suspender</button>`:''}
+   ${c.status==='suspended'?`<button class="btn soft sm" onclick="setCoStatus('${esc(c.slug)}','active')">Reativar</button>`:''}
+   ${c.whatsapp?`<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/55${String(c.whatsapp).replace(/\\D/g,'')}">WhatsApp</a>`:''}</div></div>`}).join('')||'<p class="mut">Nenhuma empresa ainda.</p>'}</div>`}
+ if(tab==='financeiro'){const fin=j.entries||[],ent=fin.filter(x=>x.kind==='entrada').reduce((a,x)=>a+ +x.amount,0),sai=fin.filter(x=>x.kind==='saida').reduce((a,x)=>a+ +x.amount,0);
+  body=`<div class="kpis"><div class="kpi"><b>${money(ent-sai)}</b><span class="mut">saldo</span></div><div class="kpi"><b>${money(ent)}</b><span class="mut">entradas</span></div><div class="kpi"><b>${money(sai)}</b><span class="mut">saídas</span></div></div>
+  <div class="card"><h3>Lançar</h3><form onsubmit="finAdd(event)"><div class="row"><div><label>Tipo<select name="kind"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></label></div><div><label>Valor<input name="amount" type="number" min="0.01" step="0.01" required></label></div></div><label>Descrição<input name="description" maxlength="180" required></label><button class="btn">Lançar</button></form></div>
+  <div class="card"><h3>Histórico</h3>${fin.map(x=>`<div class="item"><span class="badge ${x.kind==='entrada'?'ok':'bad'}">${esc(x.kind)}</span> <b>${money(x.amount)}</b> <span class="mut">${esc(x.description)} ${x.company_slug?'· /'+esc(x.company_slug):''} · ${new Date(x.created_at).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<p class="mut">Sem lançamentos.</p>'}</div>`}
+ if(tab==='suporte'){const sup=j.requests||[];body=`<div class="card"><h3>Suporte (${sup.length})</h3>${sup.map(s=>`<div class="item"><b>${esc(s.name)}</b> <span class="badge ${s.status==='open'?'warn':'ok'}">${esc(s.status)}</span><br><span class="mut">${esc(s.message)} · ${esc(s.protocol||'')}</span><div class="row mt"><a class="btn soft sm" target="_blank" rel="noopener" href="https://wa.me/55${String(s.whatsapp||'').replace(/\\D/g,'')}">Responder</a>${s.status==='open'?`<button class="btn ghost sm" onclick="resolveSup('${esc(s.id)}')">Resolver</button>`:''}</div></div>`).join('')||'<p class="mut">Sem chamados.</p>'}</div>`}
+ $('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i> <span class="badge">Master</span></div><h1>Controle</h1>${body}${masterNav(tab)}`;
+ }catch(err){$('#app').innerHTML=`<div class="card"><h2>Não foi possível carregar o Master</h2><p class="mut">${esc(err.message)}</p><button class="btn ghost" onclick="masterTab('${tab}')">Tentar novamente</button><button class="btn ghost mt" onclick="masterOut()">Sair</button></div>`}};
+window.approvePix=async slug=>{try{const j=await masterRequest('approve',{slug});toast('Aprovado até '+br(j.paid_until));masterTab('empresas')}catch(e){toast(e.message)}};
+window.renewCo=async slug=>{try{const j=await masterRequest('renew',{slug});toast('Renovado até '+br(j.paid_until));masterTab('empresas')}catch(e){toast(e.message)}};
+window.setCoStatus=async(slug,status)=>{try{await masterRequest('status',{slug,status});toast('Status atualizado');masterTab('empresas')}catch(e){toast(e.message)}};
+window.finAdd=async e=>{e.preventDefault();const f=new FormData(e.target);try{await masterRequest('financial-entry',{kind:f.get('kind'),description:f.get('description'),amount:Number(f.get('amount'))});masterTab('financeiro')}catch(err){toast(err.message)}};
+window.resolveSup=async id=>{try{await masterRequest('resolve-support',{id});masterTab('suporte')}catch(e){toast(e.message)}};
 if(typeof document!=='undefined')init();
 if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode};
