@@ -26,22 +26,21 @@ export default async function handler(req,res){
       return json(res,400,{ok:false,error:'Confira os dados da empresa e dos serviços.'});
     }
     const protocol='AG'+crypto.randomBytes(4).toString('hex').toUpperCase();
-    const rpc=await fetch(base+'/rest/v1/rpc/register_agendago_company',{
-      method:'POST',
-      headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},
-      body:JSON.stringify({
-        p_owner_user_id:user.id,p_company_name:company,p_slug:slug,p_segment:segment,
-        p_owner_name:owner,p_whatsapp:whatsapp,p_plan_months:months,p_plan_value:value,
-        p_services:services.map(s=>({name:s.name.trim(),duration_min:Number(s.duration_min),price:s.price===''||s.price===null?null:Number(s.price)})),
-        p_protocol:protocol
-      })
-    });
-    const raw=await rpc.text();let data=null;try{data=raw?JSON.parse(raw):null}catch{}
-    if(!rpc.ok){
-      const msg=String(data?.message||'');
-      const friendly=msg.includes('já possui')||msg.includes('já está em uso')?msg:'Não foi possível concluir o cadastro. Tente novamente.';
-      return json(res,rpc.status===409?409:400,{ok:false,error:friendly});
-    }
-    return json(res,201,{ok:true,company:data?.company,protocol:data?.protocol});
+    const H={apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'};
+    const svc=services.map(s=>({company_slug:slug,name:s.name.trim(),duration_min:Number(s.duration_min),price:s.price===''||s.price===null?null:Number(s.price),active:true}));
+    const existing=await fetch(base+'/rest/v1/companies?select=slug,owner_user_id&or=(slug.eq.'+slug+',owner_user_id.eq.'+user.id+')',{headers:H});
+    const rows=existing.ok?await existing.json().catch(()=>[]):null;
+    if(!rows)return json(res,400,{ok:false,error:'Não foi possível concluir o cadastro. Tente novamente.'});
+    if(rows.some(r=>r.owner_user_id===user.id))return json(res,409,{ok:false,error:'Esta conta já possui uma empresa cadastrada'});
+    if(rows.some(r=>r.slug===slug))return json(res,409,{ok:false,error:'Este endereço já está em uso'});
+    const ins=await fetch(base+'/rest/v1/companies',{method:'POST',headers:{...H,Prefer:'return=representation'},body:JSON.stringify({owner_user_id:user.id,slug,name:company,segment,owner_name:owner,whatsapp,plan_months:months,plan_value:value,status:'pending'})});
+    const compRows=ins.ok?await ins.json().catch(()=>[]):[];
+    if(!ins.ok||!compRows[0])return json(res,400,{ok:false,error:'Não foi possível concluir o cadastro. Tente novamente.'});
+    const rollback=async()=>{await fetch(base+'/rest/v1/companies?slug=eq.'+slug,{method:'DELETE',headers:H}).catch(()=>{})};
+    const sIns=await fetch(base+'/rest/v1/services',{method:'POST',headers:H,body:JSON.stringify(svc)});
+    if(!sIns.ok){await rollback();return json(res,400,{ok:false,error:'Não foi possível concluir o cadastro. Tente novamente.'});}
+    const gIns=await fetch(base+'/rest/v1/signups',{method:'POST',headers:H,body:JSON.stringify({company_name:company,slug,segment,owner_name:owner,whatsapp,plan_months:months,plan_value:value,services:svc,status:'pending',protocol})});
+    if(!gIns.ok){await rollback();return json(res,400,{ok:false,error:'Não foi possível concluir o cadastro. Tente novamente.'});}
+    return json(res,201,{ok:true,company:compRows[0],protocol});
   }catch(_){return json(res,500,{ok:false,error:'Falha interna ao concluir o cadastro.'});}
 }
