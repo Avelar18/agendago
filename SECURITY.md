@@ -11,6 +11,7 @@ The previous pilot migration granted unconditional read/write access to anonymou
 - The database hardening migration removes the permissive pilot policy, scopes tenant operations to `auth.uid()`, and keeps billing, signup intake, financial data and platform configuration server-only.
 - Public booking pages receive only the company/service/availability fields they need. Customer booking lookup and cancellation now go through a server endpoint that verifies both booking code and WhatsApp; the browser no longer reads customer phone numbers from the bookings table.
 - Master operations remain server-side and use the service-role key only in server functions.
+- Plan changes/payment requests are validated against the authenticated owner and recorded atomically by a server-only RPC. Tenant owners cannot update subscription status, paid-through date, or billing amount directly.
 - Booking overlap protection remains in the separate database integrity migration.
 
 ## Required Vercel environment variables
