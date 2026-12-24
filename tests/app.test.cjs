@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { crc16, pixPayload, validatePixPayload, slugify, esc } = require('../app.js');
 
 test('slugify removes accents and separators', () => {
