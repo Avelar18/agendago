@@ -14,6 +14,10 @@ The previous pilot migration granted unconditional read/write access to anonymou
 - Plan changes/payment requests are validated against the authenticated owner and recorded atomically by a server-only RPC. Tenant owners cannot update subscription status, paid-through date, or billing amount directly.
 - Booking overlap protection remains in the separate database integrity migration.
 
+## Existing pilot/test accounts
+
+The old username/password records in `lojistas` are not credentials that Supabase Auth can accept. v2 does not import legacy password hashes or silently create Auth users. Before production onboarding, recreate any needed test users through Supabase Auth with their test e-mail addresses and associate each company with the matching `auth.users.id`. Do not delete old test data as part of this release; take a backup and perform any data mapping as a separate reviewed migration. The current inspected Supabase project had no public tables/migrations, so no legacy table migration was performed.
+
 ## Required Vercel environment variables
 
 - `SUPABASE_URL`
