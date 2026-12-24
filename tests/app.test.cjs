@@ -109,3 +109,16 @@ test('tenant RLS migration removes pilot access and scopes private data', () => 
   assert.match(sql, /grant execute .*service_role/);
   assert.match(sql, /bookings_public_create/);
 });
+
+test('payment requests are authenticated and plan changes stay server-side', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  const api = fs.readFileSync(path.join(__dirname, '../api/payment-request.js'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261224190000_security_hardening.sql'), 'utf8');
+  assert.match(app, /\/api\/payment-request/);
+  assert.doesNotMatch(app, /sb\.from\('payments'\)\.insert/);
+  assert.doesNotMatch(app, /sb\.from\('companies'\)\.update\(\{plan_months/);
+  assert.match(api, /auth\/v1\/user/);
+  assert.match(api, /request_agendago_payment/);
+  assert.match(sql, /grant update \(name,whatsapp,segment\) on public\.companies to authenticated/);
+  assert.match(sql, /request_agendago_payment/);
+});
