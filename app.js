@@ -1,7 +1,7 @@
 if(typeof window==='undefined')globalThis.window=globalThis;
 // AgendaGo — principal + Master, mesmo Supabase
 let cfg={},sb=null,plan={m:1,v:15},sel={service:null,date:null,time:null},calCursor=new Date(),loj=null,comp=null;
-const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slugify=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'');
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
 const dstr=d=>{const x=new Date(d);return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')},br=d=>d?new Date(d+'T12:00').toLocaleDateString('pt-BR'):'-';
