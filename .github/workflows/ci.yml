@@ -17,3 +17,4 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: node --check api/master-auth.js
+      - run: node --check api/master-data.js
