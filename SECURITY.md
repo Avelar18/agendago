@@ -13,6 +13,10 @@ The previous pilot migration granted unconditional read/write access to anonymou
 - Master operations remain server-side and use the service-role key only in server functions.
 - Plan changes/payment requests are validated against the authenticated owner and recorded atomically by a server-only RPC. Tenant owners cannot update subscription status, paid-through date, or billing amount directly.
 - Booking overlap protection remains in the separate database integrity migration.
+- `20261224230000_public_surface.sql` revokes all anonymous table access: the public page reads one exact slug via `public_booking_page()` (no owner/plan/billing fields, no cross-company enumeration), and booking/support writes go through the validated, rate-limited `/api/public-action` endpoint with server-generated 48-bit booking codes.
+- Requesting a payment no longer changes the company's plan before Master approval; the pending payment's plan is applied only on approval/renewal, and approving an already-active company is rejected (no duplicate charges/entries from double-clicks).
+- Pix QR is generated locally in the browser; the Pix key/amount are no longer sent to a third-party QR service.
+- API rate limits key on Vercel's `x-real-ip` (never client-supplied `x-forwarded-for`), POST APIs reject cross-origin browser requests, tenant signup requires a confirmed e-mail, and Master tokens live 8h.
 
 ## Existing pilot/test accounts
 
@@ -30,14 +34,16 @@ The old username/password records in `lojistas` are not credentials that Supabas
 ## Deployment order
 
 1. Review the branch and configure the private Vercel environment variables.
-2. Apply the schema baseline `0001_agendago.sql`, then `20261224190000_security_hardening.sql`, then `20261224210000_booking_integrity.sql` to the empty Supabase project.
+2. Apply the schema baseline `0001_agendago.sql`, then `20261224190000_security_hardening.sql`, then `20261224210000_booking_integrity.sql`, then `20261224230000_public_surface.sql` to the empty Supabase project. The manual GitHub workflow applies them in this order and only runs the pilot baseline when the tables do not exist yet (re-running it would briefly reopen the pilot policies).
 3. Deploy the matching frontend and API together. Do not apply the hardening migration to a different app version.
 4. Verify signup, e-mail confirmation, login, tenant isolation, public booking, lookup/cancellation, payment notice, Master approval and renewal.
 5. Configure Auth e-mail templates/redirect URLs and a production SMTP provider before onboarding customers.
 
 ## Remaining production blockers
 
-- Distributed rate limiting and abuse protection for signup, public booking, support and booking lookup/cancellation must be configured before public onboarding.
+- Distributed rate limiting (e.g. Vercel Firewall/Upstash) and CAPTCHA for Auth signup, public booking, support and booking lookup/cancellation: current limits are per-instance in-memory speed bumps only. Also enable Supabase Auth protections in the dashboard (minimum password length, leaked-password check, e-mail confirmation, Auth rate limits) — these are project settings, not repo code.
+- CSP still allows inline scripts (inline event handlers) and jsDelivr without SRI; removing that needs an event-handler refactor and pinned/SRI assets.
+- Master is a single shared password (use a long passphrase in `MASTER_PASSWORD`); no per-user accounts, MFA or audit log yet. `/api/config` intentionally exposes the Pix key/support WhatsApp needed for payment.
 - End-to-end tests against a staging Supabase project, including cross-tenant negative tests.
 - Review Master payment/renewal operations for atomicity and add audit logging.
 - Configure and test production e-mail delivery and the allowed redirect URL for password recovery.

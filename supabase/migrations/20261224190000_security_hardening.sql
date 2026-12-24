@@ -31,12 +31,16 @@ grant select (id,slug,name,segment,owner_name,whatsapp,plan_months,plan_value,st
   on public.companies to anon;
 grant select on public.companies to authenticated;
 grant update (name,whatsapp,segment) on public.companies to authenticated;
+drop policy if exists companies_public_read on public.companies;
 create policy companies_public_read on public.companies
   for select to anon using (status in ('active','pending','suspended'));
+drop policy if exists companies_owner_read on public.companies;
 create policy companies_owner_read on public.companies
   for select to authenticated using (owner_user_id = (select auth.uid()));
+drop policy if exists companies_owner_insert on public.companies;
 create policy companies_owner_insert on public.companies
   for insert to authenticated with check (owner_user_id = (select auth.uid()));
+drop policy if exists companies_owner_update on public.companies;
 create policy companies_owner_update on public.companies
   for update to authenticated
   using (owner_user_id = (select auth.uid()))
@@ -45,10 +49,12 @@ create policy companies_owner_update on public.companies
 -- Services: public can see active services; only the tenant owner can manage them.
 grant select (id,company_slug,name,duration_min,price,active) on public.services to anon;
 grant select, insert, update, delete on public.services to authenticated;
+drop policy if exists services_public_read on public.services;
 create policy services_public_read on public.services
   for select to anon using (active and exists (
     select 1 from public.companies c where c.slug=services.company_slug and c.status='active'
   ));
+drop policy if exists services_owner_all on public.services;
 create policy services_owner_all on public.services
   for all to authenticated
   using (exists (select 1 from public.companies c where c.slug=services.company_slug and c.owner_user_id=(select auth.uid())))
@@ -59,10 +65,12 @@ grant select (company_slug,service_name,booking_date,booking_time,status) on pub
 grant insert (company_slug,service_name,client_name,client_whatsapp,booking_date,booking_time,status,code)
   on public.bookings to anon;
 grant select, insert, update, delete on public.bookings to authenticated;
+drop policy if exists bookings_public_schedule on public.bookings;
 create policy bookings_public_schedule on public.bookings
   for select to anon using (exists (
     select 1 from public.companies c where c.slug=bookings.company_slug and c.status='active'
   ));
+drop policy if exists bookings_public_create on public.bookings;
 create policy bookings_public_create on public.bookings
   for insert to anon with check (
     status='confirmed'
@@ -73,6 +81,7 @@ create policy bookings_public_create on public.bookings
     and exists (select 1 from public.companies c where c.slug=bookings.company_slug and c.status='active')
     and exists (select 1 from public.services s where s.company_slug=bookings.company_slug and s.name=bookings.service_name and s.active=true)
   );
+drop policy if exists bookings_owner_all on public.bookings;
 create policy bookings_owner_all on public.bookings
   for all to authenticated
   using (exists (select 1 from public.companies c where c.slug=bookings.company_slug and c.owner_user_id=(select auth.uid())))
@@ -81,10 +90,12 @@ create policy bookings_owner_all on public.bookings
 -- Blocks expose only availability data to anonymous booking pages.
 grant select (company_slug,block_date,start_time,end_time,weekly) on public.blocks to anon;
 grant select, insert, update, delete on public.blocks to authenticated;
+drop policy if exists blocks_public_read on public.blocks;
 create policy blocks_public_read on public.blocks
   for select to anon using (exists (
     select 1 from public.companies c where c.slug=blocks.company_slug and c.status='active'
   ));
+drop policy if exists blocks_owner_all on public.blocks;
 create policy blocks_owner_all on public.blocks
   for all to authenticated
   using (exists (select 1 from public.companies c where c.slug=blocks.company_slug and c.owner_user_id=(select auth.uid())))
@@ -92,6 +103,7 @@ create policy blocks_owner_all on public.blocks
 
 -- Support intake is intentionally insert-only from the public site.
 grant insert (name,whatsapp,message,protocol) on public.support_requests to anon;
+drop policy if exists support_public_insert on public.support_requests;
 create policy support_public_insert on public.support_requests
   for insert to anon with check (
     length(trim(name)) between 2 and 120
@@ -101,9 +113,12 @@ create policy support_public_insert on public.support_requests
 
 -- Plans are public read-only. Payments are visible/creatable only by their tenant owner.
 grant select on public.plans to anon, authenticated;
+drop policy if exists plans_public_read on public.plans;
 create policy plans_public_read on public.plans for select to anon using (true);
+drop policy if exists plans_auth_read on public.plans;
 create policy plans_auth_read on public.plans for select to authenticated using (true);
 grant select on public.payments to authenticated;
+drop policy if exists payments_owner_read on public.payments;
 create policy payments_owner_read on public.payments for select to authenticated
   using (exists (select 1 from public.companies c where c.slug=payments.company_slug and c.owner_user_id=(select auth.uid())));
 

@@ -49,6 +49,7 @@ Execute os arquivos SQL nesta ordem, no SQL Editor do projeto Supabase:
 1. `supabase/migrations/0001_agendago.sql`
 2. `supabase/migrations/20261224190000_security_hardening.sql`
 3. `supabase/migrations/20261224210000_booking_integrity.sql`
+4. `supabase/migrations/20261224230000_public_surface.sql`
 
 A primeira migração cria o esquema-base do piloto. A segunda remove as políticas abertas do piloto e aplica isolamento por usuário/empresa. A terceira impede conflitos de horário mesmo em gravações concorrentes.
 

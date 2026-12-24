@@ -42,7 +42,7 @@ test('Vercel CSP allows only the configured Supabase project and required static
   const csp = config.headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
   assert.match(csp, /https:\/\/hjlbknwyeaipiaxrcqka\.supabase\.co/);
   assert.match(csp, /https:\/\/cdn\.jsdelivr\.net/);
-  assert.match(csp, /https:\/\/api\.qrserver\.com/);
+  assert.doesNotMatch(csp, /qrserver/);
   assert.match(csp, /frame-ancestors 'none'/);
 });
 test('release package is versioned as 2.0.0', () => {
@@ -56,4 +56,28 @@ test('release runbook documents the ordered migration and safe deploy boundary',
   assert.ok(readme.indexOf('0001_agendago.sql') < readme.indexOf('20261224190000_security_hardening.sql'));
   assert.ok(readme.indexOf('20261224190000_security_hardening.sql') < readme.indexOf('20261224210000_booking_integrity.sql'));
   assert.match(readme, /Não aplique as migrações até decidir iniciar o deploy/);
+});
+
+const { normalizeWhatsapp, waLink, extractSlug, statusLabel, validBookingInput } = require('../app.js');
+test('whatsapp com 55 não duplica e valida', () => {
+  assert.equal(normalizeWhatsapp('+55 (61) 99999-9999'), '61999999999');
+  assert.equal(waLink('5561999999999'), 'https://wa.me/5561999999999');
+  assert.equal(waLink('(61) 99999-9999'), 'https://wa.me/5561999999999');
+  assert.equal(validBookingInput({name:'Ana',whatsapp:'5561999999999',date:'2027-01-10',time:'10:00'}), true);
+  assert.equal(validBookingInput({name:'Ana',whatsapp:'123',date:'2027-01-10',time:'10:00'}), false);
+});
+test('cliente pode colar link completo ou nome', () => {
+  assert.equal(extractSlug('https://agendago.example/supervaidosa?x=1'), 'supervaidosa');
+  assert.equal(extractSlug(' supervaidosa '), 'supervaidosa');
+  assert.equal(extractSlug('   '), '');
+});
+test('status em português para o público', () => {
+  assert.equal(statusLabel('confirmed'), 'confirmado');
+  assert.equal(statusLabel('cancelled'), 'cancelado');
+});
+test('sem serviços fictícios e cadastro pendente sobrevive à confirmação de e-mail', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  assert.doesNotMatch(app, /bk\.services=theme\(c\.segment\)\.services\.map/);
+  assert.match(app, /localStorage\.setItem\('pendingCompanySignup'/);
+  assert.match(app, /keepClient\(\)/);
 });

@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "npx serve .",
-    "check": "node --check api/config.js && node --check api/data.js && node --check api/master-auth.js && node --check api/master-data.js && node --check api/tenant-signup.js && node --check api/booking-action.js && node --check api/payment-request.js && node --check app.js",
+    "check": "node --check api/_guard.js && node --check api/config.js && node --check api/data.js && node --check api/master-auth.js && node --check api/master-data.js && node --check api/tenant-signup.js && node --check api/booking-action.js && node --check api/payment-request.js && node --check api/public-action.js && node --check app.js",
     "test": "node --test"
   },
   "version": "2.0.0"

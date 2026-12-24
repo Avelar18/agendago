@@ -1,18 +1,13 @@
-const json=(res,status,payload)=>res.status(status).json(payload);
+import {guard,parseBody,json} from './_guard.js';
 const digits=s=>String(s??'').replace(/\D/g,'');
-const attempts=new Map();
-function rateLimit(req){const ip=String(req.headers['x-real-ip']||req.headers['x-forwarded-for']||'unknown').split(',')[0].trim();const now=Date.now(),list=(attempts.get(ip)||[]).filter(t=>now-t<60000);list.push(now);attempts.set(ip,list);return list.length<=12}
 export default async function handler(req,res){
-  res.setHeader('Cache-Control','no-store, max-age=0');
-  res.setHeader('X-Content-Type-Options','nosniff');
-  if(req.method!=='POST'){res.setHeader('Allow','POST');return json(res,405,{ok:false,error:'Método não permitido.'});}
-  if(!rateLimit(req))return json(res,429,{ok:false,error:'Muitas tentativas. Aguarde um minuto.'});
+  if(!guard(req,res,{key:'booking-action',limit:12,windowMs:60000}))return;
   const base=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY||'';
   if(!base||!key)return json(res,503,{ok:false,error:'Serviço temporariamente indisponível.'});
-  let b=req.body||{};if(typeof b==='string'){try{b=JSON.parse(b)}catch{return json(res,400,{ok:false,error:'JSON inválido.'});}}
+  const b=parseBody(req);if(!b)return json(res,400,{ok:false,error:'JSON inválido.'});
   const slug=String(b.slug||''),code=String(b.code||'').trim().toUpperCase(),phone=digits(b.whatsapp);
-  if(!/^[a-z0-9]{2,60}$/.test(slug)||!/^[0-9A-F]{8}$/.test(code)||!/^[0-9]{10,13}$/.test(phone))
+  if(!/^[a-z0-9]{2,60}$/.test(slug)||!/^[0-9A-F]{8}([0-9A-F]{4})?$/.test(code)||!/^[0-9]{10,13}$/.test(phone))
     return json(res,400,{ok:false,error:'Código ou WhatsApp inválido.'});
   const headers={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:'return=representation'};
   try{
