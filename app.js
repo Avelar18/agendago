@@ -360,4 +360,4 @@ window.setCoStatus=async(slug,status)=>{try{await masterRequest('status',{slug,s
 window.finAdd=async e=>{e.preventDefault();const f=new FormData(e.target);try{await masterRequest('financial-entry',{kind:f.get('kind'),description:f.get('description'),amount:Number(f.get('amount'))});masterTab('financeiro')}catch(err){toast(err.message)}};
 window.resolveSup=async id=>{try{await masterRequest('resolve-support',{id});masterTab('suporte')}catch(e){toast(e.message)}};
 if(typeof document!=='undefined')init();
-if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode};
+if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc};
