@@ -29,7 +29,7 @@ const one=async(table,query)=>{const rows=await db(table+'?'+query);return Array
 const addMonths=(date,months)=>{const d=new Date(date+'T12:00:00');const day=d.getDate();d.setMonth(d.getMonth()+months);if(d.getDate()<day)d.setDate(0);return d.toISOString().slice(0,10)};
 const today=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return `${v.year}-${v.month}-${v.day}`;};
 const attempts=new Map();
-function rateLimit(req){const ip=String(req.headers['x-forwarded-for']||req.headers['x-real-ip']||'unknown').split(',')[0].trim();const now=Date.now(),list=(attempts.get(ip)||[]).filter(t=>now-t<60000);list.push(now);attempts.set(ip,list);return list.length<=40}
+function rateLimit(req){const ip=String(req.headers['x-real-ip']||req.headers['x-forwarded-for']||'unknown').split(',')[0].trim();const now=Date.now(),list=(attempts.get(ip)||[]).filter(t=>now-t<60000);list.push(now);attempts.set(ip,list);return list.length<=40}
 
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store, max-age=0');
