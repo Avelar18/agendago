@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "fix/security-quality-audit"]
+    branches: ["main", "release/agendago-v2.0.0"]
   pull_request:
     branches: ["main"]
 
@@ -15,4 +15,7 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - run: node --check app.js
+      - run: npm run check
+      - run: node --check api/master-auth.js
+      - run: node --check api/master-data.js
+      - run: node --check api/data.js
