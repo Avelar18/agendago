@@ -1,0 +1,69 @@
+name: Supabase Migration (manual)
+
+# Workflow manual: nunca roda automaticamente em push/PR.
+# Antes de usar, configure em Settings > Secrets and variables > Actions:
+#   SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_DB_PASSWORD
+# Nenhum segredo fica neste arquivo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run apenas valida; apply aplica as migrations"
+        required: true
+        default: dry-run
+        type: choice
+        options:
+          - dry-run
+          - apply
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Supabase db push (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verificar secrets configurados (sem exibir valores)
+        shell: bash
+        run: |
+          missing=0
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF SUPABASE_DB_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Secret ausente: $name (configure em Settings > Secrets and variables > Actions)"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Instalar Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Vincular projeto Supabase
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Listar migrations (local x remoto)
+        run: supabase migration list --linked
+
+      - name: Validar migrations (dry-run)
+        if: inputs.mode == 'dry-run'
+        run: supabase db push --dry-run
+
+      - name: Aplicar migrations
+        if: inputs.mode == 'apply'
+        run: supabase db push
