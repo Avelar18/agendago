@@ -1,9 +1,12 @@
 const json=(res,status,payload)=>res.status(status).json(payload);
 const digits=s=>String(s??'').replace(/\D/g,'');
+const attempts=new Map();
+function rateLimit(req){const ip=String(req.headers['x-forwarded-for']||req.headers['x-real-ip']||'unknown').split(',')[0].trim();const now=Date.now(),list=(attempts.get(ip)||[]).filter(t=>now-t<60000);list.push(now);attempts.set(ip,list);return list.length<=12}
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
   if(req.method!=='POST'){res.setHeader('Allow','POST');return json(res,405,{ok:false,error:'Método não permitido.'});}
+  if(!rateLimit(req))return json(res,429,{ok:false,error:'Muitas tentativas. Aguarde um minuto.'});
   const base=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY||'';
   if(!base||!key)return json(res,503,{ok:false,error:'Serviço temporariamente indisponível.'});
