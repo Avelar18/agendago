@@ -26,7 +26,6 @@ function secureBookingCode(){
 }
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),3500)}
 window.go=u=>location.href=u;
-async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 // ---- Pix BR Code + validação (estilo pix-utils, sem dependência)
 function crc16(str){let c=0xffff;for(let i=0;i<str.length;i++){c^=str.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=c&0x8000?(c<<1)^0x1021:c<<1;c&=0xffff}return c.toString(16).toUpperCase().padStart(4,'0')}
 function pixPayload(key,name,amount){key=String(key||'').trim();name=String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ]/g,'').trim().toUpperCase().slice(0,25);amount=Number(amount);if(!key||!name||!(amount>0))return'';const f=(id,v)=>id+String(v.length).padStart(2,'0')+v;const gui=f('00','br.gov.bcb.pix')+f('01',key);let p=f('00','01')+f('26',gui)+f('52','0000')+f('53','986')+f('54',amount.toFixed(2))+f('58','BR')+f('59',name)+f('60','BRASILIA')+f('62',f('05','***'))+'6304';return p+crc16(p)}
@@ -50,6 +49,7 @@ const PLANS=[[1,15,'pra testar'],[3,39,'economize R$ 6'],[12,149,'melhor preço'
 async function init(){try{cfg=await(await fetch('/api/config')).json()}catch(e){}
  if(cfg.supabaseUrl&&cfg.supabaseAnonKey&&window.supabase)sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
  const q=new URLSearchParams(location.search),path=location.pathname.slice(1);
+ if(q.get('reset')==='1')return resetPasswordPage();
  if(q.has('master'))return masterGate();
  if(path&&path!=='index.html')return bookingPage(decodeURIComponent(path));
  if(q.get('empresa'))return bookingPage(q.get('empresa'));
@@ -87,9 +87,10 @@ window.register=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.<
  <label>Nome da empresa<input name="company" required placeholder="Salão Super Vaidosa"></label>
  <label>Ramo<select name="segment" onchange="fillServices(this.value)">${Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.label}</option>`).join('')}</select></label>
  <div class="row"><div><label>Responsável<input name="owner" required></label></div><div><label>WhatsApp<input name="whatsapp" required inputmode="tel" placeholder="61 99999-9999"></label></div></div>
+ <label>E-mail de acesso<input name="email" type="email" required autocomplete="email" placeholder="voce@exemplo.com"></label>
  <label>Serviços (um por linha: nome - preço)<textarea name="services" id="svc" rows="4" required></textarea></label>
- <div class="row"><div><label>Usuário de acesso<input name="username" required autocomplete="username"></label></div>
- <div><label>Senha<input name="password" type="password" required minlength="6" autocomplete="new-password"></label></div></div>
+ <label>Senha<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+ <p class="small">Use um e-mail válido. Ele será seu login e poderá ser usado para recuperar o acesso.</p>
  <label style="font-weight:400"><input type="checkbox" required style="width:auto"> Aceito os termos e o uso dos meus dados para operar a agenda (LGPD).</label>
  <button class="btn mt">Criar conta</button></form></div>
  <button class="btn ghost" onclick="sales()">Voltar</button>`;fillServices('salao')};
@@ -106,48 +107,41 @@ function showPix(){const el=$('#pix');if(!el)return;
  <button class="btn mt" onclick="paidNotice()">Já paguei</button>
  <p class="small">Após pagar, toque em “Já paguei”. A ativação é conferida pelo dono; você pode sair e voltar depois com seu login.</p></div>`;
  el.scrollIntoView({behavior:'smooth'})}
-window.paidNotice=async()=>{if(sb&&comp){await sb.from('payments').insert({company_slug:comp.slug,plan_months:plan.m,amount:plan.v,status:'pending'});
- await sb.from('companies').update({plan_months:plan.m,plan_value:plan.v}).eq('slug',comp.slug)}
+window.paidNotice=async()=>{if(!sb||!comp)return;const {data}=await sb.auth.getSession();const token=data?.session?.access_token;if(!token)return toast('Sua sessão expirou. Entre novamente.');
+ const r=await fetch('/api/payment-request',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({plan_months:plan.m,plan_value:plan.v})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)return toast(j.error||'Não foi possível registrar o pagamento.');
  toast('Recebido! Aguardando confirmação do Pix.');
  if(cfg.supportWhatsapp)window.open('https://wa.me/'+cfg.supportWhatsapp+'?text='+encodeURIComponent('Olá! Paguei o AgendaGo ('+(comp?comp.name:'')+', '+money(plan.v)+'). Segue meu comprovante.'),'_blank');
  lojistaTab('assinatura')};
+async function finishCompanySignup(data,accessToken){
+ const r=await fetch('/api/tenant-signup',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},body:JSON.stringify(data)});
+ const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error||'Não foi possível concluir o cadastro.');
+ sessionStorage.removeItem('pendingCompanySignup');comp=j.company;loj={user_id:comp.owner_user_id,company_slug:comp.slug};sessionStorage.loj=JSON.stringify({s:comp.slug});setAcc(comp.segment);
+ $('#app').innerHTML='<div class="logo">Agenda<b>Go</b><i>.</i></div><div class="card" style="text-align:center"><h2>Conta criada ✓</h2><p><b>'+esc(comp.name)+'</b><br>Plano '+comp.plan_months+' mês(es) — '+money(comp.plan_value)+'<br>Protocolo '+esc(j.protocol)+'<br>Seu link: <b>'+location.origin+'/'+esc(comp.slug)+'</b></p><p><span class="badge warn">assinatura aguardando pagamento</span></p><button class="btn mt" onclick="lojistaTab(\'assinatura\')">Ir para o pagamento</button><button class="btn soft mt" onclick="lojistaTab(\'servicos\')">Configurar serviços antes</button></div>';
+}
 window.signup=async e=>{e.preventDefault();if(!needSb())return;const f=new FormData(e.target);
- const slug=slugify(f.get('company')),protocol='AG'+Date.now().toString().slice(-6);
- const services=f.get('services').split('\n').map(l=>l.trim()).filter(Boolean);
- const username=String(f.get('username')).trim().toLowerCase();
- if((await sb.from('companies').select('slug').eq('slug',slug).maybeSingle()).data)return toast('Esse nome de link já existe. Ajuste o nome da empresa.');
- if((await sb.from('lojistas').select('username').eq('username',username).maybeSingle()).data)return toast('Usuário já existe. Escolha outro ou faça login.');
- let r=await sb.from('signups').insert({company_name:f.get('company'),slug,segment:f.get('segment'),owner_name:f.get('owner'),whatsapp:f.get('whatsapp'),plan_months:plan.m,plan_value:plan.v,services,protocol});
- if(r.error)return toast('Erro: '+r.error.message);
- r=await sb.from('companies').insert({slug,name:f.get('company'),segment:f.get('segment'),owner_name:f.get('owner'),whatsapp:f.get('whatsapp'),plan_months:plan.m,plan_value:plan.v,status:'pending'});
- if(r.error)return toast('Erro: '+r.error.message);
- r=await sb.from('lojistas').insert({company_slug:slug,username,password_hash:await sha(f.get('password')),temporary:false});
- if(r.error)return toast('Erro: '+r.error.message);
- loj={username,company_slug:slug};comp=(await sb.from('companies').select('*').eq('slug',slug).maybeSingle()).data;
- sessionStorage.loj=JSON.stringify({u:username,s:slug});setAcc(comp.segment);
- const link=location.origin+'/'+slug;
- $('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i></div>
- <div class="card" style="text-align:center"><h2>Conta criada ✅</h2>
- <p><b>${esc(comp.name)}</b><br>Plano ${plan.m} mês(es) — ${money(plan.v)}<br>Protocolo ${protocol}<br>
- Seu link: <b>${link}</b></p><p><span class="badge warn">assinatura aguardando pagamento</span></p>
- <button class="btn mt" onclick="lojistaTab('assinatura')">Ir para o pagamento</button>
- <button class="btn soft mt" onclick="lojistaTab('servicos')">Configurar serviços antes</button>
- <button class="btn ghost mt" onclick="home()">Continuar depois</button>
- <p class="small">Você já pode sair: volte quando quiser em “Sou lojista” com seu usuário e senha.</p></div>`};
+ const slug=slugify(f.get('company')),lines=f.get('services').split('\n').map(l=>l.trim()).filter(Boolean);
+ const services=lines.map(line=>{const m=line.match(/^(.*?)(?:\s*-\s*(\d+(?:[.,]\d{1,2})?))?$/);return{name:(m?.[1]||line).trim(),duration_min:60,price:m?.[2]?Number(m[2].replace(',','.')):null}});
+ if(!slug||services.some(x=>x.name.length<2||x.name.length>80))return toast('Confira o nome da empresa e os serviços.');
+ const payload={company:String(f.get('company')).trim(),slug,segment:f.get('segment'),owner:String(f.get('owner')).trim(),whatsapp:String(f.get('whatsapp')).replace(/\D/g,''),plan_months:plan.m,plan_value:plan.v,services};
+ const email=String(f.get('email')).trim().toLowerCase(),password=String(f.get('password'));
+ try{const {data,error}=await sb.auth.signUp({email,password});if(error)return toast(error.message);sessionStorage.setItem('pendingCompanySignup',JSON.stringify(payload));
+  if(data?.session?.access_token){await finishCompanySignup(payload,data.session.access_token);return}
+  $('#app').innerHTML='<div class="card"><h2>Confirme seu e-mail</h2><p class="mut">Enviamos um link de confirmação para <b>'+esc(email)+'</b>. Depois, volte ao AgendaGo e entre com seu e-mail e senha para concluir o cadastro da empresa.</p><button class="btn" onclick="lojistaLogin()">Já confirmei, entrar</button></div>';
+ }catch(err){toast(err.message||'Falha ao criar conta.')}};
 // ---- Agenda do cliente /slug
 let bk={company:null,services:[],bookings:[],blocks:[]};
 async function bookingPage(slug){if(!needSb())return;
- bk.company=(await sb.from('companies').select('*').eq('slug',slug).maybeSingle()).data;
+ bk.company=(await sb.from('companies').select('id,slug,name,segment,owner_name,whatsapp,plan_months,plan_value,status,paid_until,created_at').eq('slug',slug).maybeSingle()).data;
  if(!bk.company){$('#app').innerHTML=`<div class="card"><h2>Negócio não encontrado</h2><p class="mut">Confira o link recebido.</p><button class="btn ghost" onclick="go('/')">Voltar</button></div>`;return}
  setAcc(bk.company.segment);
  const c=bk.company,expired=c.paid_until&&new Date(c.paid_until+'T23:59')<new Date();
  if(c.status!=='active'||expired){$('#app').innerHTML=`<div class="card"><h2>${esc(c.name)}</h2><p><span class="badge ${c.status==='pending'?'warn':'bad'}">${c.status==='pending'?'aguardando ativação':'assinatura vencida'}</span></p>
  <p class="mut">${c.status==='pending'?'Estamos conferindo o pagamento. Volte em instantes.':'Agendamento pausado. Fale com o negócio para renovar.'}</p>
  ${c.whatsapp?`<a class="btn" target="_blank" href="https://wa.me/55${String(c.whatsapp).replace(/\D/g,'')}">Falar no WhatsApp</a>`:''}</div>`;return}
- bk.services=(await sb.from('services').select('*').eq('company_slug',slug).eq('active',true)).data||[];
+ bk.services=(await sb.from('services').select('id,company_slug,name,duration_min,price,active').eq('company_slug',slug).eq('active',true)).data||[];
  if(!bk.services.length)bk.services=theme(c.segment).services.map(s=>({name:s[0],duration_min:s[1],price:s[2]}));
  bk.bookings=(await sb.from('bookings').select('booking_date,booking_time,status,service_name').eq('company_slug',slug).neq('status','cancelled')).data||[];
- bk.blocks=(await sb.from('blocks').select('*').eq('company_slug',slug)).data||[];
+ bk.blocks=(await sb.from('blocks').select('company_slug,block_date,start_time,end_time,weekly').eq('company_slug',slug)).data||[];
  sel={service:bk.services[0],date:null,time:null};calCursor=new Date();
  renderBooking()}
 function hoursFor(){const[a,b]=theme(bk.company.segment).hours,o=[];for(let h=a;h<b;h++){o.push(String(h).padStart(2,'0')+':00');o.push(String(h).padStart(2,'0')+':30')}return o}
@@ -213,29 +207,34 @@ window.book=async e=>{
  ${bk.company.whatsapp?`<a class="btn mt" target="_blank" href="https://wa.me/55${String(bk.company.whatsapp).replace(/\D/g,'')}?text=${encodeURIComponent(txt)}">Avisar no WhatsApp</a>`:''}</div>`;
  bk.bookings.push({booking_date:sel.date,booking_time:sel.time,status:'confirmed'})
 };
-window.lookup=async e=>{e.preventDefault();const f=new FormData(e.target);
- const b=(await sb.from('bookings').select('*').eq('company_slug',bk.company.slug).eq('code',String(f.get('code')).trim().toUpperCase()).maybeSingle()).data;
- if(!b||String(b.client_whatsapp).replace(/\D/g,'')!==String(f.get('whatsapp')).replace(/\D/g,'')){$('#lk').innerHTML='<p class="mut">Não encontrado. Confira código e WhatsApp.</p>';return}
- $('#lk').innerHTML=`<div class="item"><b>${esc(b.service_name)}</b> — ${br(b.booking_date)} às ${b.booking_time}<br><span class="badge ${b.status==='cancelled'?'bad':'ok'}">${b.status}</span>
- ${b.status!=='cancelled'?`<button class="btn danger sm mt" onclick="cancelBooking('${b.id}')">Cancelar agendamento</button>`:''}</div>`};
-window.cancelBooking=async id=>{await sb.from('bookings').update({status:'cancelled'}).eq('id',id);toast('Cancelado');bookingPage(bk.company.slug)};
+window.lookup=async e=>{e.preventDefault();const f=new FormData(e.target),code=String(f.get('code')).trim().toUpperCase(),whatsapp=String(f.get('whatsapp')).replace(/\D/g,'');
+ try{const r=await fetch('/api/booking-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'lookup',slug:bk.company.slug,code,whatsapp})}),j=await r.json();
+ if(!r.ok||!j.ok){$('#lk').innerHTML='<p class="mut">Não encontrado. Confira código e WhatsApp.</p>';return}
+ const b=j.booking;$('#lk').innerHTML='<div class="item"><b>'+esc(b.service_name)+'</b> — '+br(b.booking_date)+' às '+b.booking_time+'<br><span class="badge '+(b.status==='cancelled'?'bad':'ok')+'">'+b.status+'</span>'+(b.status!=='cancelled'?'<button class="btn danger sm mt" onclick="cancelBooking(\''+code+'\',\''+whatsapp+'\')">Cancelar agendamento</button>':'')+'</div>';
+ }catch(_){$('#lk').innerHTML='<p class="mut">Falha de conexão. Tente novamente.</p>'}};
+window.cancelBooking=async(code,whatsapp)=>{try{const r=await fetch('/api/booking-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',slug:bk.company.slug,code,whatsapp})}),j=await r.json();if(!r.ok||!j.ok)return toast(j.error||'Não foi possível cancelar.');toast('Agendamento cancelado');bookingPage(bk.company.slug)}catch(_){toast('Falha de conexão. Tente novamente.')}};
 // ---- Lojista
 window.lojistaLogin=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i></div>
  <div class="card"><h2>Sou lojista</h2><form onsubmit="doLogin(event)">
- <label>Usuário<input name="username" required autocomplete="username"></label>
+ <label>E-mail<input name="email" type="email" required autocomplete="username"></label>
  <label>Senha<input name="password" type="password" required autocomplete="current-password"></label>
  <button class="btn">Entrar</button></form>
  <button class="btn ghost mt" onclick="home()">Voltar</button>
- <p class="small mt">Ainda não tem conta? <a href="#" onclick="sales();return false">Contratar a partir de R$ 15/mês</a></p></div>`};
+ <p class="small mt"><a href="#" onclick="forgotPassword();return false">Esqueci minha senha</a></p><p class="small mt">Ainda não tem conta? <a href="#" onclick="sales();return false">Contratar a partir de R$ 15/mês</a></p></div>`};
+window.forgotPassword=async()=>{const email=String($('input[name=email]')?.value||'').trim().toLowerCase();if(!email)return toast('Informe seu e-mail primeiro.');const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/?reset=1'});toast(error?'Não foi possível enviar o link. Confira o e-mail.':'Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.')};
+function resetPasswordPage(){$('#app').innerHTML='<div class="card"><h2>Redefinir senha</h2><p class="mut">Crie uma nova senha para sua conta AgendaGo.</p><form onsubmit="completePasswordReset(event)"><label>Nova senha<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><button class="btn">Salvar nova senha</button></form></div>';}
+window.completePasswordReset=async e=>{e.preventDefault();const f=new FormData(e.target),{error}=await sb.auth.updateUser({password:String(f.get('password'))});if(error)return toast('Não foi possível atualizar a senha. Abra novamente o link recebido.');await sb.auth.signOut();history.replaceState({},'', '/');toast('Senha atualizada. Entre com seu e-mail e a nova senha.');lojistaLogin()};
 window.doLogin=async e=>{e.preventDefault();if(!needSb())return;const f=new FormData(e.target);
- const u=(await sb.from('lojistas').select('*').eq('username',String(f.get('username')).trim().toLowerCase()).maybeSingle()).data;
- if(!u||u.password_hash!==await sha(f.get('password')))return toast('Usuário ou senha incorretos');
- comp=(await sb.from('companies').select('*').eq('slug',u.company_slug).maybeSingle()).data;
- if(!comp)return toast('Empresa não encontrada');
- loj=u;sessionStorage.loj=JSON.stringify({u:u.username,s:u.company_slug});setAcc(comp.segment);
+ const {data,error}=await sb.auth.signInWithPassword({email:String(f.get('email')).trim().toLowerCase(),password:String(f.get('password'))});
+ if(error||!data?.session)return toast('E-mail ou senha incorretos.');
+ const pending=sessionStorage.getItem('pendingCompanySignup');
+ if(pending){try{return await finishCompanySignup(JSON.parse(pending),data.session.access_token)}catch(err){return toast(err.message||'Não foi possível finalizar o cadastro.')}}
+ const q=await sb.from('companies').select('*').eq('owner_user_id',data.user.id).maybeSingle();
+ if(q.error||!q.data)return toast('Não encontramos uma empresa vinculada a esta conta.');
+ comp=q.data;loj={user_id:data.user.id,company_slug:comp.slug};sessionStorage.loj=JSON.stringify({s:comp.slug});setAcc(comp.segment);
  const active=comp.status==='active'&&!(comp.paid_until&&new Date(comp.paid_until+'T23:59')<new Date());
  lojistaTab(active?'agenda':'assinatura')};
-window.lojOut=()=>{loj=null;comp=null;sessionStorage.removeItem('loj');home()};
+window.lojOut=async()=>{try{if(sb)await sb.auth.signOut()}finally{loj=null;comp=null;sessionStorage.removeItem('loj');home()}};
 function lojNav(tab){return `<nav class="nav">${[['assinatura','Assinatura'],['agenda','Agenda'],['servicos','Serviços'],['bloqueios','Bloqueios'],['ajustes','Ajustes']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="lojistaTab('${k}')">${l}</button>`).join('')}<button onclick="lojOut()">Sair</button></nav>`}
 window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
  comp=(await sb.from('companies').select('*').eq('slug',comp.slug).maybeSingle()).data||comp;
@@ -294,7 +293,7 @@ window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
  <p class="mut">${theme(comp.segment).label} · plano até ${br(comp.paid_until)}</p>${body}${lojNav(tab)}`};
 window.lojCancel=async id=>{await sb.from('bookings').update({status:'cancelled'}).eq('id',id);lojistaTab('agenda')};
 window.manualBook=async e=>{e.preventDefault();const f=new FormData(e.target);
- const r=await sb.from('bookings').insert({company_slug:comp.slug,service_name:f.get('service'),client_name:f.get('name'),client_whatsapp:f.get('whatsapp'),booking_date:f.get('date'),booking_time:f.get('time'),code:Math.random().toString(36).slice(2,8).toUpperCase(),status:'confirmed'});
+ const r=await sb.from('bookings').insert({company_slug:comp.slug,service_name:f.get('service'),client_name:f.get('name'),client_whatsapp:f.get('whatsapp'),booking_date:f.get('date'),booking_time:f.get('time'),code:secureBookingCode(),status:'confirmed'});
  toast(r.error?'Horário ocupado':'Lançado');if(!r.error)lojistaTab('agenda')};
 window.addService=async e=>{e.preventDefault();const f=new FormData(e.target);
  await sb.from('services').insert({company_slug:comp.slug,name:f.get('name'),duration_min:+f.get('dur')||60,price:+f.get('price')||null,active:true});lojistaTab('servicos')};
@@ -305,8 +304,7 @@ window.delBlock=async id=>{await sb.from('blocks').delete().eq('id',id);lojistaT
 window.saveSettings=async e=>{e.preventDefault();const f=new FormData(e.target);
  await sb.from('companies').update({name:f.get('name'),whatsapp:f.get('whatsapp'),segment:f.get('segment')}).eq('slug',comp.slug);
  setAcc(f.get('segment'));toast('Salvo');lojistaTab('ajustes')};
-window.changePass=async e=>{e.preventDefault();const f=new FormData(e.target);
- await sb.from('lojistas').update({password_hash:await sha(f.get('password'))}).eq('username',loj.username);toast('Senha trocada')};
+window.changePass=async e=>{e.preventDefault();const f=new FormData(e.target);const r=await sb.auth.updateUser({password:String(f.get('password'))});toast(r.error?'Não foi possível trocar a senha.':'Senha atualizada')};
 // ---- Master (login usuário/senha via env MASTER_USER/MASTER_PASSWORD no servidor)
 function masterLoginHTML(msg=''){return `<div class="loginwrap"><div class="logo">Agenda<b>Go</b><i>.</i></div>
  <div class="card login"><div class="lock">🔒</div><h2>Master</h2>

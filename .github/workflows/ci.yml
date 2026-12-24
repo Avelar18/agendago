@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: ["main", "fix/security-booking-integrity"]
+    branches: ["main", "fix/security-booking-integrity", "feat/supabase-auth-tenancy"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "fix/security-booking-integrity"]
 
 jobs:
   test:
