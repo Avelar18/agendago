@@ -221,12 +221,13 @@ window.lojistaLogin=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><
  <button class="btn">Entrar</button></form>
  <button class="btn ghost mt" onclick="home()">Voltar</button>
  <p class="small mt"><a href="#" onclick="forgotPassword();return false">Esqueci minha senha</a></p><p class="small mt">Ainda não tem conta? <a href="#" onclick="sales();return false">Contratar a partir de R$ 15/mês</a></p></div>`};
-window.forgotPassword=async()=>{const email=String($('input[name=email]')?.value||'').trim().toLowerCase();if(!email)return toast('Informe seu e-mail primeiro.');const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/?reset=1'});toast(error?'Não foi possível enviar o link. Confira o e-mail.':'Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.')};
+window.forgotPassword=async()=>{if(!needSb())return;const email=String($('input[name=email]')?.value||'').trim().toLowerCase();if(!email)return toast('Informe seu e-mail primeiro.');const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/?reset=1'});toast(error?'Não foi possível enviar o link. Confira o e-mail.':'Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.')};
 function resetPasswordPage(){$('#app').innerHTML='<div class="card"><h2>Redefinir senha</h2><p class="mut">Crie uma nova senha para sua conta AgendaGo.</p><form onsubmit="completePasswordReset(event)"><label>Nova senha<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><button class="btn">Salvar nova senha</button></form></div>';}
 window.completePasswordReset=async e=>{e.preventDefault();const f=new FormData(e.target),{error}=await sb.auth.updateUser({password:String(f.get('password'))});if(error)return toast('Não foi possível atualizar a senha. Abra novamente o link recebido.');await sb.auth.signOut();history.replaceState({},'', '/');toast('Senha atualizada. Entre com seu e-mail e a nova senha.');lojistaLogin()};
 window.doLogin=async e=>{e.preventDefault();if(!needSb())return;const f=new FormData(e.target);
  const {data,error}=await sb.auth.signInWithPassword({email:String(f.get('email')).trim().toLowerCase(),password:String(f.get('password'))});
- if(error||!data?.session)return toast('E-mail ou senha incorretos.');
+ if(error)return toast(String(error.message||'').toLowerCase().includes('email not confirmed')?'Confirme seu e-mail antes de entrar.':'E-mail ou senha incorretos.');
+ if(!data?.session)return toast('Não foi possível iniciar a sessão. Tente novamente.');
  const pending=sessionStorage.getItem('pendingCompanySignup');
  if(pending){try{return await finishCompanySignup(JSON.parse(pending),data.session.access_token)}catch(err){return toast(err.message||'Não foi possível finalizar o cadastro.')}}
  const q=await sb.from('companies').select('*').eq('owner_user_id',data.user.id).maybeSingle();
