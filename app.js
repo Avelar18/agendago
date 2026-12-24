@@ -176,7 +176,7 @@ function renderBooking(){const c=bk.company;
  <form onsubmit="lookup(event)" class="mt"><label>Código do comprovante<input name="code" required></label>
  <label>WhatsApp<input name="whatsapp" required></label><button class="btn ghost">Consultar</button></form><div id="lk"></div></details></div>
  <footer><a class="footerlink" onclick="lojistaLogin()">Sou lojista</a></footer>`}
-window.pickService=i=>{sel.service=bk.services[i];renderBooking()};
+window.pickService=i=>{sel.service=bk.services[i];if(sel.date&&(!sel.time||!freeTimes(sel.date).includes(sel.time)))sel.time=null;renderBooking()};
 window.pickDay=ds=>{sel.date=ds;sel.time=null;renderBooking()};
 window.pickTime=t=>{sel.time=t;renderBooking()};
 window.book=async e=>{e.preventDefault();const f=new FormData(e.target),code=Math.random().toString(36).slice(2,8).toUpperCase();
