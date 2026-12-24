@@ -29,7 +29,8 @@ end $$;
 -- Companies: public booking pages can read only non-sensitive display columns.
 grant select (id,slug,name,segment,owner_name,whatsapp,plan_months,plan_value,status,paid_until,created_at)
   on public.companies to anon;
-grant select, insert, update on public.companies to authenticated;
+grant select on public.companies to authenticated;
+grant update (name,whatsapp,segment) on public.companies to authenticated;
 create policy companies_public_read on public.companies
   for select to anon using (status in ('active','pending','suspended'));
 create policy companies_owner_read on public.companies
@@ -89,7 +90,7 @@ create policy blocks_owner_all on public.blocks
   with check (exists (select 1 from public.companies c where c.slug=blocks.company_slug and c.owner_user_id=(select auth.uid())));
 
 -- Support intake is intentionally insert-only from the public site.
-grant insert (name,whatsapp,message,protocol,status) on public.support_requests to anon;
+grant insert (name,whatsapp,message,protocol) on public.support_requests to anon;
 create policy support_public_insert on public.support_requests
   for insert to anon with check (
     length(trim(name)) between 2 and 120
@@ -101,11 +102,10 @@ create policy support_public_insert on public.support_requests
 grant select on public.plans to anon, authenticated;
 create policy plans_public_read on public.plans for select to anon using (true);
 create policy plans_auth_read on public.plans for select to authenticated using (true);
-grant select, insert on public.payments to authenticated;
+grant select on public.payments to authenticated;
 create policy payments_owner_read on public.payments for select to authenticated
   using (exists (select 1 from public.companies c where c.slug=payments.company_slug and c.owner_user_id=(select auth.uid())));
-create policy payments_owner_insert on public.payments for insert to authenticated
-  with check (status='pending' and exists (select 1 from public.companies c where c.slug=payments.company_slug and c.owner_user_id=(select auth.uid())));
+
 
 -- Private operational tables remain server-only.
 revoke all on public.lojistas, public.signups, public.financial_entries,
@@ -174,5 +174,39 @@ $$;
 
 revoke all on function public.register_agendago_company(uuid,text,text,text,text,text,integer,numeric,jsonb,text) from public, anon, authenticated;
 grant execute on function public.register_agendago_company(uuid,text,text,text,text,text,integer,numeric,jsonb,text) to service_role;
+
+-- Plan changes and pending payment creation are atomic and server-authorized.
+create or replace function public.request_agendago_payment(
+  p_owner_user_id uuid,
+  p_plan_months integer,
+  p_plan_value numeric
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare v_company public.companies%rowtype;
+begin
+  if p_plan_months not in (1,3,12)
+    or p_plan_value not in (15,39,149)
+    or not ((p_plan_months=1 and p_plan_value=15)
+      or (p_plan_months=3 and p_plan_value=39)
+      or (p_plan_months=12 and p_plan_value=149)) then
+    raise exception 'Plano inválido' using errcode='22023';
+  end if;
+  update public.companies
+     set plan_months=p_plan_months, plan_value=p_plan_value
+   where owner_user_id=p_owner_user_id
+   returning * into v_company;
+  if not found then
+    raise exception 'Empresa não encontrada' using errcode='P0002';
+  end if;
+  insert into public.payments(company_slug,plan_months,amount,status)
+  values(v_company.slug,p_plan_months,p_plan_value,'pending');
+  return jsonb_build_object('company_slug',v_company.slug,'plan_months',p_plan_months,'amount',p_plan_value);
+end;
+$;
+revoke all on function public.request_agendago_payment(uuid,integer,numeric) from public, anon, authenticated;
+grant execute on function public.request_agendago_payment(uuid,integer,numeric) to service_role;
 
 commit;
