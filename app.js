@@ -132,7 +132,7 @@ async function bookingPage(slug){if(!needSb())return;
  sel={service:bk.services[0],date:null,time:null};calCursor=new Date();
  renderBooking()}
 function hoursFor(){const[a,b]=theme(bk.company.segment).hours,o=[];for(let h=a;h<b;h++){o.push(String(h).padStart(2,'0')+':00');o.push(String(h).padStart(2,'0')+':30')}return o}
-const minutesOf=t=>{const m=String(t||'').match(/^(\\d{1,2}):(\\d{2})/);return m?Number(m[1])*60+Number(m[2]):0};
+const minutesOf=t=>{const m=String(t||'').match(/^(\d{1,2}):(\d{2})/);return m?Number(m[1])*60+Number(m[2]):0};
 function appliesToDate(block,ds){if(!block.weekly)return block.block_date===ds;if(!block.block_date)return false;
  const start=new Date(block.block_date+'T12:00:00'),target=new Date(ds+'T12:00:00');
  return target>=start&&start.getDay()===target.getDay()}
