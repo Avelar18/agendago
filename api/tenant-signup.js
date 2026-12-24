@@ -2,7 +2,7 @@ const json=(res,status,payload)=>res.status(status).json(payload);
 const clean=s=>String(s??'').trim();
 const validPhone=s=>/^\d{10,13}$/.test(s);
 const attempts=new Map();
-function rateLimit(req){const ip=String(req.headers['x-forwarded-for']||req.headers['x-real-ip']||'unknown').split(',')[0].trim();const now=Date.now(),list=(attempts.get(ip)||[]).filter(t=>now-t<3600000);list.push(now);attempts.set(ip,list);return list.length<=5}
+function rateLimit(req){const ip=String(req.headers['x-real-ip']||req.headers['x-forwarded-for']||'unknown').split(',')[0].trim();const now=Date.now(),list=(attempts.get(ip)||[]).filter(t=>now-t<3600000);list.push(now);attempts.set(ip,list);return list.length<=5}
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store, max-age=0');
   res.setHeader('X-Content-Type-Options','nosniff');
