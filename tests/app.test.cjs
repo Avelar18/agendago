@@ -122,3 +122,11 @@ test('payment requests are authenticated and plan changes stay server-side', () 
   assert.match(sql, /grant update \(name,whatsapp,segment\) on public\.companies to authenticated/);
   assert.match(sql, /request_agendago_payment/);
 });
+
+test('Supabase Auth password recovery is wired to a dedicated reset route', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  assert.match(app, /resetPasswordForEmail/);
+  assert.match(app, /resetPasswordPage/);
+  assert.match(app, /completePasswordReset/);
+  assert.match(app, /updateUser\(\{password:/);
+});
