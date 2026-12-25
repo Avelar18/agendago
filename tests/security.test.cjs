@@ -44,3 +44,20 @@ test('sem segredos óbvios no repo',()=>{
   const files=['app.js','index.html','vercel.json','.env.example',...fs.readdirSync(path.join(__dirname,'../api')).map(f=>'api/'+f)];
   for(const f of files)assert.doesNotMatch(read(f),/eyJ[A-Za-z0-9_-]{30,}|sbp_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|-----BEGIN/,f);
 });
+test('teste grátis 5 dias só novas contas; expira e Master converte',async()=>{
+  const ts=await import('../api/tenant-signup.js');
+  assert.equal(ts.TRIAL_DAYS,5);
+  const d=ts.spDatePlus(5);assert.match(d,/^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(d>ts.spDatePlus(0)&&d<ts.spDatePlus(6));
+  const signup=read('api/tenant-signup.js');
+  assert.match(signup,/status:'active',paid_until:spDatePlus\(TRIAL_DAYS\)/);
+  assert.match(signup,/status:'trial'/);
+  assert.match(signup,/já possui uma empresa/); // 1 trial por conta
+  const master=read('api/master-data.js');
+  assert.match(master,/isTrial=s\?\.status==='trial'/);
+  assert.match(master,/addMonths\(isTrial&&c\.paid_until/);
+  // bloqueio pós-trial já existe: paid_until vencido barra booking público
+  assert.match(read('api/public-action.js'),/c\.paid_until < spToday\(\)/);
+  assert.match(read('app.js'),/teste grátis ativo até/);
+  assert.match(read('app.js'),/dia\(s\) de teste/);
+});

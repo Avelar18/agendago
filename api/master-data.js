@@ -49,11 +49,12 @@ export default async function handler(req,res){
         if(!validSlug(body.slug))return json(res,400,{ok:false,error:'Empresa inválida.'});
         const c=await one('companies','select=*&slug=eq.'+encodeURIComponent(body.slug));
         if(!c)return json(res,404,{ok:false,error:'Empresa não encontrada.'});
-        if(c.status==='active'&&c.paid_until&&c.paid_until>=today())return json(res,409,{ok:false,error:'Empresa já ativa neste período. Use Renovar.'});
+        const s=await one('signups','select=*&slug=eq.'+encodeURIComponent(body.slug)+'&order=created_at.desc&limit=1');
+        const isTrial=s?.status==='trial';
+        if(!isTrial&&c.status==='active'&&c.paid_until&&c.paid_until>=today())return json(res,409,{ok:false,error:'Empresa já ativa neste período. Use Renovar.'});
         const pend=await one('payments','select=*&company_slug=eq.'+encodeURIComponent(body.slug)+'&status=eq.pending&order=created_at.desc&limit=1');
         const months=Number(pend?.plan_months)||Number(c.plan_months)||1,amount=Number(pend?.amount)||Number(c.plan_value);
-        const s=await one('signups','select=*&slug=eq.'+encodeURIComponent(body.slug)+'&order=created_at.desc&limit=1');
-        const paidUntil=addMonths(today(),months);
+        const paidUntil=addMonths(isTrial&&c.paid_until&&c.paid_until>=today()?c.paid_until:today(),months);
         await db('companies?slug=eq.'+encodeURIComponent(body.slug),'PATCH',{status:'active',paid_until:paidUntil,plan_months:months,plan_value:amount});
         if(s)await db('signups?id=eq.'+encodeURIComponent(s.id),'PATCH',{status:'approved'});
         const existing=await db('services?select=id&company_slug=eq.'+encodeURIComponent(body.slug));
@@ -76,6 +77,8 @@ export default async function handler(req,res){
         const base=c.paid_until&&c.paid_until>=today()?c.paid_until:today();
         const paidUntil=addMonths(base,months);
         await db('companies?slug=eq.'+encodeURIComponent(body.slug),'PATCH',{status:'active',paid_until:paidUntil,plan_months:months,plan_value:amount});
+        const s2=await one('signups','select=*&slug=eq.'+encodeURIComponent(body.slug)+'&order=created_at.desc&limit=1');
+        if(s2?.status==='trial')await db('signups?id=eq.'+encodeURIComponent(s2.id),'PATCH',{status:'approved'});
         if(pend)await db('payments?id=eq.'+encodeURIComponent(pend.id),'PATCH',{status:'paid',paid_at:new Date().toISOString()});
         else await db('payments','POST',{company_slug:body.slug,plan_months:months,amount,status:'paid',paid_at:new Date().toISOString()});
         await db('financial_entries','POST',{kind:'entrada',description:'Renovação '+c.name,amount,company_slug:body.slug});

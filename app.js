@@ -5,7 +5,7 @@ const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>
 const slugify=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'');
 const normalizeWhatsapp=v=>{let d=String(v||'').replace(/\D/g,'');if((d.length===12||d.length===13)&&d.startsWith('55'))d=d.slice(2);return d};
 const waLink=v=>{const d=normalizeWhatsapp(v);return d?'https://wa.me/55'+d:''};
-const statusLabel=v=>({confirmed:'confirmado',cancelled:'cancelado',pending:'aguardando',active:'ativa',suspended:'suspensa',open:'aberto',resolved:'resolvido'}[v]||v);
+const statusLabel=v=>({confirmed:'confirmado',cancelled:'cancelado',pending:'aguardando',trial:'teste grátis',active:'ativa',suspended:'suspensa',open:'aberto',resolved:'resolvido'}[v]||v);
 const extractSlug=v=>{let t=String(v||'').trim();try{if(/^https?:\/\//i.test(t))t=new URL(t).pathname}catch(e){}return slugify(t.split(/[/?#]/).filter(Boolean).pop()||'')};
 window.copyText=async t=>{try{await navigator.clipboard.writeText(t);toast('Copiado')}catch(e){toast('Não foi possível copiar. Selecione e copie manualmente.')}};
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
@@ -68,8 +68,8 @@ function home(){$('#app').innerHTML=`
  <div class="card"><h2>Como você quer entrar?</h2>
   <button class="btn" onclick="clienteEntry()">Sou cliente</button>
   <button class="btn ghost mt" onclick="lojistaLogin()">Sou lojista</button>
-  <button class="btn soft mt" onclick="sales()">Quero contratar — a partir de R$ 15/mês</button></div>
- <div class="card"><h3>Como funciona</h3><p class="mut">1. Escolha o plano e pague no Pix.<br>2. Cadastre sua empresa e serviços.<br>3. Receba seu link (ex.: /supervaidosa) e coloque na bio.<br>4. Cliente agenda sozinho; você só atende.</p>
+  <button class="btn soft mt" onclick="sales()">Teste grátis por 5 dias — depois a partir de R$ 15/mês</button></div>
+ <div class="card"><h3>Como funciona</h3><p class="mut">1. Cadastre sua empresa e ganhe <b>5 dias grátis</b>, sem cartão.<br>2. Receba seu link (ex.: /supervaidosa) e coloque na bio.<br>3. Cliente agenda sozinho; você só atende.<br>4. Gostou? Continue a partir de R$ 15/mês no Pix. Sem pagar, o link pausa ao fim do teste.</p>
  <details><summary>Suporte</summary><form onsubmit="support(event)" class="mt"><input name="name" placeholder="Seu nome" required><input name="whatsapp" placeholder="WhatsApp" required><textarea name="message" placeholder="Como posso ajudar?" required></textarea><button class="btn ghost">Enviar suporte</button></form></details></div>`}
 window.clienteEntry=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i></div>
  <div class="card"><h2>Sou cliente</h2><p class="mut">Digite o nome do negócio do link que você recebeu (ex.: supervaidosa).</p>
@@ -80,7 +80,7 @@ window.support=async e=>{e.preventDefault();const f=new FormData(e.target),wa=no
  toast(r.ok&&j.ok?'Suporte enviado! Protocolo '+j.protocol:(j.error||'Erro ao enviar'));if(r.ok&&j.ok)e.target.reset()}catch(_){toast('Erro ao enviar')}};
 // ---- Vendas: 1) plano 2) criar conta 3) pagamento (QR só aqui)
 window.sales=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i></div>
- <div class="hero"><h1>Comece em minutos.</h1><p class="mut">Primeiro você cria sua conta. O pagamento vem depois, sem travar seu cadastro.</p></div>
+ <div class="hero"><h1>Comece em minutos.</h1><p class="mut">Conta nova ganha <b>5 dias grátis</b> com agenda liberada, sem cartão. Escolha o plano para depois do teste; o pagamento vem só se quiser continuar.</p></div>
  <div class="card"><h2>1. Escolha seu plano</h2>
  <div class="plans">${PLANS.map(([m,v,t])=>`<button type="button" class="plan ${m===plan.m?'on':''}" onclick="setPlan(${m},${v},this)"><span class="tag">${t}</span><br><b>${money(v)}</b><br><span class="mut">${m} ${m===1?'mês':'meses'}</span></button>`).join('')}</div>
  <button class="btn mt" onclick="register()">Criar minha conta</button>
@@ -122,7 +122,7 @@ async function finishCompanySignup(data,accessToken){
  const r=await fetch('/api/tenant-signup',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},body:JSON.stringify(data)});
  const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error||'Não foi possível concluir o cadastro.');
  localStorage.removeItem('pendingCompanySignup');comp=j.company;loj={user_id:comp.owner_user_id,company_slug:comp.slug};sessionStorage.loj=JSON.stringify({s:comp.slug});setAcc(comp.segment);
- $('#app').innerHTML='<div class="logo">Agenda<b>Go</b><i>.</i></div><div class="card" style="text-align:center"><h2>Conta criada ✓</h2><p><b>'+esc(comp.name)+'</b><br>Plano '+comp.plan_months+' mês(es) — '+money(comp.plan_value)+'<br>Protocolo '+esc(j.protocol)+'<br>Seu link: <b>'+location.origin+'/'+esc(comp.slug)+'</b></p><p><span class="badge warn">assinatura aguardando pagamento</span></p><button class="btn mt" onclick="lojistaTab(\'assinatura\')">Ir para o pagamento</button><button class="btn soft mt" onclick="lojistaTab(\'servicos\')">Configurar serviços antes</button></div>';
+ $('#app').innerHTML='<div class="logo">Agenda<b>Go</b><i>.</i></div><div class="card" style="text-align:center"><h2>Conta criada ✓</h2><p><b>'+esc(comp.name)+'</b><br>Plano '+comp.plan_months+' mês(es) — '+money(comp.plan_value)+'<br>Protocolo '+esc(j.protocol)+'<br>Seu link: <b>'+location.origin+'/'+esc(comp.slug)+'</b></p><p><span class=\"badge ok\">teste grátis ativo até '+br(comp.paid_until)+'</span></p><p class=\"mut\">Seu link já aceita agendamentos. Ao fim dos 5 dias, sem pagamento ele pausa sozinho.</p><button class=\"btn mt\" onclick=\"lojistaTab(\'agenda\')\">Ir para minha agenda</button><button class=\"btn soft mt\" onclick=\"lojistaTab(\'assinatura\')\">Ver planos e pagar depois</button></div>';
 }
 window.signup=async e=>{e.preventDefault();if(!needSb()||window._busy)return;window._busy=true;const btn=e.target.querySelector('button');if(btn){btn.disabled=true;btn.textContent='Criando conta…'}try{await signupInner(e)}finally{window._busy=false;if(btn&&document.contains(btn)){btn.disabled=false;btn.textContent='Criar conta'}}};
 async function signupInner(e){const f=new FormData(e.target);
@@ -229,7 +229,7 @@ window.lojistaLogin=async()=>{if(sb&&!loj){try{const {data}=await sb.auth.getSes
  <label>Senha<input name="password" type="password" required autocomplete="current-password"></label>
  <button class="btn">Entrar</button></form>
  <button class="btn ghost mt" onclick="home()">Voltar</button>
- <p class="small mt"><a href="#" onclick="forgotPassword();return false">Esqueci minha senha</a></p><p class="small mt">Ainda não tem conta? <a href="#" onclick="sales();return false">Contratar a partir de R$ 15/mês</a></p></div>`};
+ <p class="small mt"><a href="#" onclick="forgotPassword();return false">Esqueci minha senha</a></p><p class="small mt">Ainda não tem conta? <a href="#" onclick="sales();return false">Teste grátis por 5 dias</a></p></div>`};
 window.forgotPassword=async()=>{if(!needSb())return;const email=String($('input[name=email]')?.value||'').trim().toLowerCase();if(!email)return toast('Informe seu e-mail primeiro.');const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/?reset=1'});toast(error?'Não foi possível enviar o link. Confira o e-mail.':'Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.')};
 function resetPasswordPage(){$('#app').innerHTML='<div class="card"><h2>Redefinir senha</h2><p class="mut">Crie uma nova senha para sua conta AgendaGo.</p><form onsubmit="completePasswordReset(event)"><label>Nova senha<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><button class="btn">Salvar nova senha</button></form></div>';}
 window.completePasswordReset=async e=>{e.preventDefault();const f=new FormData(e.target),{error}=await sb.auth.updateUser({password:String(f.get('password'))});if(error)return toast('Não foi possível atualizar a senha. Abra novamente o link recebido.');await sb.auth.signOut();history.replaceState({},'', '/');toast('Senha atualizada. Entre com seu e-mail e a nova senha.');lojistaLogin()};
@@ -393,10 +393,10 @@ window.masterTab=async tab=>{if(!sessionStorage.masterToken)return masterGate();
  if(tab==='empresas'){const companies=j.companies||[],signups=j.signups||[];
   body=`<div class="card"><h3>Empresas (${companies.length})</h3>${companies.map(c=>{const s=signups.find(x=>x.slug===c.slug);
    return `<div class="item"><b>${esc(c.name)}</b> <span class="mut">/${esc(c.slug)} · ${theme(c.segment).label}</span><br>
-   <span class="badge ${c.status==='active'?'ok':c.status==='pending'?'warn':'bad'}">${statusLabel(c.status)}</span>
+   <span class="badge ${c.status==='active'?'ok':c.status==='pending'?'warn':'bad'}">${s&&s.status==='trial'?'teste grátis':statusLabel(c.status)}</span>${s&&s.status==='trial'&&c.paid_until?` <span class="badge warn">${Math.max(0,Math.ceil((new Date(c.paid_until+'T23:59')-new Date())/86400000))} dia(s) de teste</span>`:''}
    <span class="mut">plano ${c.plan_months}m ${money(c.plan_value)} · até ${br(c.paid_until)}${s?' · protocolo '+esc(s.protocol):''}</span>
-   <div class="row mt">${c.status==='pending'?`<button class="btn sm" onclick="approvePix('${esc(c.slug)}')">Aprovar Pix</button>`:''}
-   ${c.status==='active'?`<button class="btn soft sm" onclick="renewCo('${esc(c.slug)}')">Renovar</button><button class="btn danger sm" onclick="setCoStatus('${esc(c.slug)}','suspended')">Suspender</button>`:''}
+   <div class="row mt">${c.status==='pending'||(s&&s.status==='trial')?`<button class="btn sm" onclick="approvePix('${esc(c.slug)}')">Aprovar Pix</button>`:''}
+   ${c.status==='active'&&!(s&&s.status==='trial')?`<button class="btn soft sm" onclick="renewCo('${esc(c.slug)}')">Renovar</button><button class="btn danger sm" onclick="setCoStatus('${esc(c.slug)}','suspended')">Suspender</button>`:''}
    ${c.status==='suspended'?`<button class="btn soft sm" onclick="setCoStatus('${esc(c.slug)}','active')">Reativar</button>`:''}
    ${c.whatsapp?`<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(c.whatsapp)}">WhatsApp</a>`:''}</div></div>`}).join('')||'<p class="mut">Nenhuma empresa ainda.</p>'}</div>`}
  if(tab==='financeiro'){const fin=j.entries||[],ent=fin.filter(x=>x.kind==='entrada').reduce((a,x)=>a+ +x.amount,0),sai=fin.filter(x=>x.kind==='saida').reduce((a,x)=>a+ +x.amount,0);
@@ -411,6 +411,6 @@ window.renewCo=async slug=>{try{const j=await masterRequest('renew',{slug});toas
 window.setCoStatus=async(slug,status)=>{if(status==='suspended'&&!confirm('Suspender esta empresa? O link para de aceitar agendamentos.'))return;try{await masterRequest('status',{slug,status});toast('Status atualizado');masterTab('empresas')}catch(e){toast(e.message)}};
 window.finAdd=async e=>{e.preventDefault();const f=new FormData(e.target);try{await masterRequest('financial-entry',{kind:f.get('kind'),description:f.get('description'),amount:Number(f.get('amount'))});masterTab('financeiro')}catch(err){toast(err.message)}};
 window.resolveSup=async id=>{try{await masterRequest('resolve-support',{id});masterTab('suporte')}catch(e){toast(e.message)}};
-window.termsPage=()=>{$('#app').innerHTML='<div class="card"><h2>Termos e privacidade</h2><p class="mut">O AgendaGo organiza agendamentos do seu negócio. Você é responsável pelos serviços, preços e horários cadastrados. A assinatura é ativada após conferência manual do Pix pelo dono; sem pagamento, o link fica pausado.</p><p class="mut">Dados coletados: nome do negócio, responsável, WhatsApp, e-mail de acesso, serviços e agendamentos (nome/WhatsApp do cliente), usados só para operar a agenda e suporte. Não vendemos dados. Você pode pedir correção/exclusão pelo suporte no WhatsApp.</p><button class="btn" onclick="go(\'/\')">Voltar</button></div>'};
+window.termsPage=()=>{$('#app').innerHTML='<div class="card"><h2>Termos e privacidade</h2><p class="mut">O AgendaGo organiza agendamentos do seu negócio. Você é responsável pelos serviços, preços e horários cadastrados. Conta nova ganha 5 dias de teste grátis com a agenda liberada; ao fim do teste, sem pagamento, o link pausa. A assinatura paga é ativada após conferência manual do Pix pelo dono.</p><p class="mut">Dados coletados: nome do negócio, responsável, WhatsApp, e-mail de acesso, serviços e agendamentos (nome/WhatsApp do cliente), usados só para operar a agenda e suporte. Não vendemos dados. Você pode pedir correção/exclusão pelo suporte no WhatsApp.</p><button class="btn" onclick="go(\'/\')">Voltar</button></div>'};
 if(typeof document!=='undefined')init();
 if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc,normalizeWhatsapp,waLink,extractSlug,statusLabel,groupBookingsByDay};
