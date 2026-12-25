@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /*?master=
+
+Sitemap: https://agendagoapp.vercel.app/sitemap.xml
