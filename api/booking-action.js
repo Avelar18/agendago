@@ -11,12 +11,16 @@ export default async function handler(req,res){
     return json(res,400,{ok:false,error:'Código ou WhatsApp inválido.'});
   const headers={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:'return=representation'};
   try{
-    const q='bookings?select=id,service_name,booking_date,booking_time,status,client_whatsapp&company_slug=eq.'+encodeURIComponent(slug)+'&code=eq.'+encodeURIComponent(code)+'&limit=1';
+    const q='bookings?select=id,service_name,booking_date,booking_time,status,client_whatsapp,created_at&company_slug=eq.'+encodeURIComponent(slug)+'&code=eq.'+encodeURIComponent(code)+'&limit=1';
     const found=await fetch(base+'/rest/v1/'+q,{headers});
     const rows=await found.json().catch(()=>[]);
     if(!found.ok||!Array.isArray(rows))return json(res,500,{ok:false,error:'Não foi possível consultar o agendamento.'});
     const item=rows[0];
     if(!item||digits(item.client_whatsapp)!==phone)return json(res,404,{ok:false,error:'Não encontrado. Confira código e WhatsApp.'});
+    if(item.status==='awaiting_deposit'&&Date.now()-new Date(item.created_at).getTime()>30*60000){
+      await fetch(base+'/rest/v1/bookings?id=eq.'+encodeURIComponent(item.id),{method:'PATCH',headers,body:JSON.stringify({status:'cancelled'})}).catch(()=>{});
+      item.status='cancelled';
+    }
     if(b.action==='cancel'){
       if(item.status==='cancelled')return json(res,200,{ok:true,booking:{service_name:item.service_name,booking_date:item.booking_date,booking_time:item.booking_time,status:item.status}});
       const upd=await fetch(base+'/rest/v1/bookings?id=eq.'+encodeURIComponent(item.id),{

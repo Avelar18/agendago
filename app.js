@@ -5,7 +5,7 @@ const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>
 const slugify=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'');
 const normalizeWhatsapp=v=>{let d=String(v||'').replace(/\D/g,'');if((d.length===12||d.length===13)&&d.startsWith('55'))d=d.slice(2);return d};
 const waLink=v=>{const d=normalizeWhatsapp(v);return d?'https://wa.me/55'+d:''};
-const statusLabel=v=>({confirmed:'confirmado',cancelled:'cancelado',pending:'aguardando',trial:'teste grátis',active:'ativa',suspended:'suspensa',open:'aberto',resolved:'resolvido'}[v]||v);
+const statusLabel=v=>({confirmed:'confirmado',cancelled:'cancelado',pending:'aguardando',awaiting_deposit:'aguardando sinal',trial:'teste grátis',active:'ativa',suspended:'suspensa',open:'aberto',resolved:'resolvido'}[v]||v);
 const extractSlug=v=>{let t=String(v||'').trim();try{if(/^https?:\/\//i.test(t))t=new URL(t).pathname}catch(e){}return slugify(t.split(/[/?#]/).filter(Boolean).pop()||'')};
 // Teste grátis: conta nova nasce active com paid_until = cadastro + 5 dias (api/tenant-signup).
 // Sem coluna própria, reconhece o trial pela janela curta; ao pagar, paid_until salta meses e some.
@@ -16,6 +16,7 @@ function trialInfo(c,now=new Date()){if(!c||!c.paid_until||!c.created_at)return 
  if(windowDays<0||windowDays>6)return null;
  const daysLeft=Math.round((new Date(c.paid_until+'T12:00')-new Date(now.getFullYear(),now.getMonth(),now.getDate(),12))/86400000);
  return{until:c.paid_until,daysLeft,expired:daysLeft<0}}
+function depositCalc(total,percent){total=Number(total);percent=Number(percent);if(!(total>0)||!(percent>0)||percent>100)return null;const amount=Math.round(total*percent)/100;return{total,percent,amount,remaining:Math.round((total-amount)*100)/100}}
 window.copyText=async t=>{try{await navigator.clipboard.writeText(t);toast('Copiado')}catch(e){toast('Não foi possível copiar. Selecione e copie manualmente.')}};
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
 const dstr=d=>{const x=new Date(d);return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')},br=d=>d?new Date(d+'T12:00').toLocaleDateString('pt-BR'):'-';
@@ -147,7 +148,7 @@ async function signupInner(e){const f=new FormData(e.target);
   $('#app').innerHTML='<div class="card"><h2>Confirme seu e-mail</h2><p class="mut">Enviamos um link de confirmação para <b>'+esc(email)+'</b>. Depois, volte ao AgendaGo e entre com seu e-mail e senha para concluir o cadastro da empresa.</p><button class="btn" onclick="lojistaLogin()">Já confirmei, entrar</button></div>';
  }catch(err){toast(err.message||'Falha ao criar conta.')}};
 // ---- Agenda do cliente /slug
-let bk={company:null,services:[],bookings:[],blocks:[]};
+let bk={company:null,services:[],bookings:[],blocks:[]},depCfg={mode:'off',percent:50};
 async function bookingPage(slug){if(!needSb())return;$('#app').innerHTML='<div class="card"><p class="mut">Carregando agenda…</p></div>';
  const cq=await sb.rpc('public_booking_page',{p_slug:slug});if(cq.error){$('#app').innerHTML='<div class="card"><h2>Não foi possível carregar</h2><p class="mut">Confira sua conexão e tente novamente.</p><button class="btn" onclick="location.reload()">Tentar novamente</button></div>';return}bk.company=cq.data?.company||null;bk.services=cq.data?.services||[];bk.bookings=cq.data?.bookings||[];bk.blocks=cq.data?.blocks||[];
  if(!bk.company){$('#app').innerHTML=`<div class="card"><h2>Negócio não encontrado</h2><p class="mut">Confira o link recebido.</p><button class="btn ghost" onclick="go('/')">Voltar</button></div>`;return}
@@ -157,7 +158,8 @@ async function bookingPage(slug){if(!needSb())return;$('#app').innerHTML='<div c
  <p class="mut">${c.status==='pending'?'Estamos conferindo o pagamento. Volte em instantes.':'Agendamento pausado. Fale com o negócio para renovar.'}</p>
  ${c.whatsapp?`<a class="btn" target="_blank" rel="noopener" href="${waLink(c.whatsapp)}">Falar no WhatsApp</a>`:''}</div>`;return}
  if(!bk.services.length){$('#app').innerHTML='<div class="card"><h2>'+esc(c.name)+'</h2><p class="mut">Este negócio ainda não cadastrou serviços para agendamento online.</p>'+(c.whatsapp?'<a class="btn" target="_blank" rel="noopener" href="'+waLink(c.whatsapp)+'">Falar no WhatsApp</a>':'')+'</div>';return}
- sel={service:bk.services[0],date:null,time:null};calCursor=new Date();
+ sel={service:bk.services[0],date:null,time:null,payDeposit:false};calCursor=new Date();
+ try{const dr=await fetch('/api/deposit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'public-config',slug})});const dj=await dr.json();if(dj.ok)depCfg=dj.deposit}catch(e){}
  renderBooking()}
 function hoursFor(){const[a,b]=theme(bk.company.segment).hours,o=[];for(let h=a;h<b;h++){o.push(String(h).padStart(2,'0')+':00');o.push(String(h).padStart(2,'0')+':30')}return o}
 const minutesOf=t=>{const m=String(t||'').match(/^(\d{1,2}):(\d{2})/);return m?Number(m[1])*60+Number(m[2]):0};
@@ -199,12 +201,19 @@ function renderBooking(){const c=bk.company;
  <h3>3. Horário</h3><div class="chips">${sel.date?(freeTimes(sel.date).map(t=>`<button class="chip ${sel.time===t?'on':''}" onclick="pickTime('${t}')">${t}</button>`).join('')||'<span class="mut">Sem horários livres neste dia.</span>'):'<span class="mut">Escolha um dia acima.</span>'}</div></div>
  <div class="card"><h3>4. Seus dados</h3><form onsubmit="book(event)">
  <label>Seu nome<input name="name" id="bkName" required autocomplete="name" value="${esc(sel.clientName||'')}"></label><label>WhatsApp<input name="whatsapp" id="bkWa" required inputmode="tel" autocomplete="tel" placeholder="61 99999-9999" value="${esc(sel.clientWa||'')}"></label>
+ ${depBlockHTML()}
  <label style="font-weight:400"><input type="checkbox" required style="width:auto"> Autorizo o uso dos meus dados para este agendamento (LGPD).</label>
  <button class="btn mt" ${sel.date&&sel.time?'':'disabled'}>Confirmar ${sel.date?br(sel.date):''} ${sel.time||''}</button></form><div id="done"></div></div>
  <div class="card"><details><summary>Já agendei — consultar / cancelar</summary>
  <form onsubmit="lookup(event)" class="mt"><label>Código do comprovante<input name="code" required></label>
  <label>WhatsApp<input name="whatsapp" required></label><button class="btn ghost">Consultar</button></form><div id="lk"></div></details></div>
  <footer><a class="footerlink" onclick="lojistaLogin()">Sou lojista</a></footer>`}
+function depBlockHTML(){if(!depCfg||depCfg.mode==='off'||!sel.service||!(Number(sel.service.price)>0))return'';
+ const c=depositCalc(sel.service.price,depCfg.percent);if(!c)return'';
+ const info=`<p class="mut">Total <b>${money(c.total)}</b> · sinal de ${c.percent}%: <b>${money(c.amount)}</b> no Pix agora · restante <b>${money(c.remaining)}</b> no atendimento. Horário reservado por 30 minutos até a lojista confirmar o sinal.</p>
+ <p class="mut">Cancelamento com mais de 24h: reembolso ou crédito. Menos de 24h: crédito para remarcar. Falta sem aviso: sinal retido.</p>`;
+ if(depCfg.mode==='required')return`<div class="ticket"><h3>Sinal obrigatório de ${c.percent}%</h3>${info}<label style="font-weight:400"><input type="checkbox" required style="width:auto"> Aceito a política do sinal acima.</label></div>`;
+ return`<div class="ticket"><h3>Sinal de ${c.percent}% (opcional)</h3>${info}<label style="font-weight:400"><input type="checkbox" id="payDeposit" style="width:auto" ${sel.payDeposit?'checked':''} onchange="sel.payDeposit=this.checked"> Quero garantir meu horário pagando o sinal agora.</label></div>`}
 function keepClient(){const n=$('#bkName'),w=$('#bkWa');if(n)sel.clientName=n.value;if(w)sel.clientWa=w.value}
 window.pickService=i=>{keepClient();sel.service=bk.services[i];if(sel.date&&(!sel.time||!freeTimes(sel.date).includes(sel.time)))sel.time=null;renderBooking()};
 window.pickDay=ds=>{keepClient();sel.date=ds;sel.time=null;renderBooking()};
@@ -216,8 +225,17 @@ window.book=async e=>{
  if(!validBookingInput({name:clientName,whatsapp:clientPhone,date:sel.date,time:sel.time}))return toast('Confira seu nome, WhatsApp e horário.');
  if(!freeTimes(sel.date).includes(sel.time))return toast('Esse horário não está mais disponível. Escolha outro.');
  if(window._busy)return;window._busy=true;const btn=e.target.querySelector('button');if(btn){btn.disabled=true;btn.textContent='Confirmando…'}try{
- const r=await fetch('/api/public-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'book',slug:bk.company.slug,service_name:sel.service.name,client_name:clientName,client_whatsapp:clientPhone,booking_date:sel.date,booking_time:sel.time})}),j=await r.json().catch(()=>({}));
+ const r=await fetch('/api/public-action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'book',slug:bk.company.slug,service_name:sel.service.name,client_name:clientName,client_whatsapp:clientPhone,booking_date:sel.date,booking_time:sel.time,pay_deposit:depCfg.mode==='required'||!!sel.payDeposit})}),j=await r.json().catch(()=>({}));
  if(!r.ok||!j.ok){window._busy=false;toast(j.error||'Erro ao confirmar agendamento. Tente novamente.');return bookingPage(bk.company.slug)}const code=j.code;
+ if(j.status==='awaiting_deposit'&&j.deposit){const d=j.deposit,codePix=pixPayload(d.pix_key,d.pix_name,d.amount);window._depCode=codePix;
+  let qr='';try{const q=qrcode(0,'M');q.addData(codePix);q.make();qr='<div class="qr" role="img" aria-label="QR Code Pix do sinal">'+q.createSvgTag({cellSize:6,margin:16,scalable:true})+'</div>'}catch(_){}
+  const txt2=`Reservei ${sel.service.name} em ${bk.company.name} (${br(sel.date)} ${sel.time}), código ${code}. Vou pagar o sinal de ${money(d.amount)} no Pix.`;
+  $('#done').innerHTML=`<div class="ticket mt"><h3>⏳ Horário reservado por ${d.minutes} minutos</h3>
+  <p>Pague o sinal de <b>${money(d.amount)}</b> (${d.percent}% de ${money(d.total)}) no Pix para <b>${esc(d.pix_name)}</b>. Restante de <b>${money(d.remaining)}</b> no atendimento.<br>Código <b>${esc(code)}</b></p>${qr}
+  <button class="btn soft" onclick="copyText(window._depCode)">Copiar Pix copia-e-cola</button>
+  ${bk.company.whatsapp?`<a class="btn mt" target="_blank" rel="noopener" href="${waLink(bk.company.whatsapp)}?text=${encodeURIComponent(txt2)}">Já paguei — avisar no WhatsApp</a>`:''}
+  <p class="mut">A reserva só confirma após a lojista conferir o Pix. Sem pagamento em ${d.minutes} min, o horário é liberado.</p></div>`;
+  bk.bookings.push({booking_date:sel.date,booking_time:sel.time,status:'awaiting_deposit',service_name:sel.service.name});if(btn)btn.textContent='Reservado ⏳';return}
  window._receipt='';const txt=`Agendamento confirmado — ${bk.company.name}\\n${sel.service.name} · ${br(sel.date)} às ${sel.time}\\nCódigo: ${code}`;
  window._receipt=txt;$('#done').innerHTML=`<div class="ticket mt"><h3>✅ Agendado!</h3><p>${esc(sel.service.name)}<br><b>${br(sel.date)} às ${sel.time}</b><br>Código <b>${esc(code)}</b></p>
  <button class="btn soft" onclick="copyText(window._receipt)">Copiar comprovante</button>
@@ -282,7 +300,8 @@ function lojAgendaHTML(){
   <div class="card"><h3 style="text-transform:capitalize">${dayLabel}</h3>
   <p class="mut">${dayAct.length?dayAct.length+' agendamento(s)':'Nenhum agendamento neste dia.'}</p>
   ${dayList.map(b=>`<div class="item ${b.status==='cancelled'?'cancelled':''}"><div class="slot"><b>${esc(b.booking_time)}–${endTime(b)}</b><div><b>${esc(b.client_name)}</b><br><span class="mut">${esc(b.service_name)} · ${esc(b.client_whatsapp)} · código ${esc(b.code||'')}</span></div>
-  <span class="badge ${b.status==='cancelled'?'bad':'ok'}">${statusLabel(b.status)}</span></div>
+  <span class="badge ${b.status==='cancelled'?'bad':b.status==='awaiting_deposit'?'warn':'ok'}">${statusLabel(b.status)}</span></div>
+  ${b.status==='awaiting_deposit'?`<div class="row mt"><button class="btn sm" onclick="lojConfirmDeposit('${b.id}')">Confirmar sinal recebido</button></div>`:''}
   ${b.status!=='cancelled'?`<div class="row mt"><a class="btn soft sm" target="_blank" rel="noopener" href="${waLink(b.client_whatsapp)}">WhatsApp</a>
   <button class="btn danger sm" onclick="lojCancel('${b.id}')">Cancelar</button></div>`:''}</div>`).join('')}</div>
   <div class="card"><h3>Lançar manual (balcão/telefone)</h3><form onsubmit="manualBook(event)">
@@ -335,7 +354,18 @@ window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
   <label>Motivo<input name="reason" placeholder="Folga"></label>
   <label style="font-weight:400"><input type="checkbox" name="weekly" style="width:auto"> Repetir toda semana</label>
   <button class="btn mt">Bloquear</button></form></div>`}
- if(tab==='ajustes'){body=`<div class="card"><h3>Ajustes</h3>
+ if(tab==='ajustes'){let dc={mode:'off',percent:50,pix_key:'',pix_name:''};try{const {data}=await sb.auth.getSession();const r=await fetch('/api/deposit',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(data?.session?.access_token||'')},body:JSON.stringify({action:'get'})}),j=await r.json();if(j.ok)dc=j.deposit}catch(e){}
+  body=`<div class="card"><h3>Sinal para reservar (Pix direto pra você)</h3>
+  <p class="mut">Cliente paga o sinal no seu Pix, o horário fica reservado por 30 minutos e você confirma aqui na Agenda. Sem sinal confirmado, o horário libera sozinho.</p>
+  <form onsubmit="saveDeposit(event)">
+  <label>Sinal<select name="mode">
+   <option value="off" ${dc.mode==='off'?'selected':''}>Desligado — sem sinal</option>
+   <option value="optional" ${dc.mode==='optional'?'selected':''}>Opcional — cliente escolhe pagar</option>
+   <option value="required" ${dc.mode==='required'?'selected':''}>Obrigatório — só confirma com sinal</option></select></label>
+  <label>Percentual do serviço<input name="percent" type="number" min="1" max="100" value="${dc.percent||50}"></label>
+  <label>Sua chave Pix<input name="pix_key" value="${esc(dc.pix_key||'')}" placeholder="CPF, e-mail, telefone ou aleatória"></label>
+  <label>Nome do recebedor<input name="pix_name" value="${esc(dc.pix_name||'')}" placeholder="Como aparece no banco"></label>
+  <button class="btn">Salvar sinal</button></form></div>`+`<div class="card"><h3>Ajustes</h3>
   <p class="mut">Seu link da bio:<br><b>${location.origin}/${esc(comp.slug)}</b></p>
   <button class="btn soft" onclick="copyText('${location.origin}/${esc(comp.slug)}')">Copiar link</button>
   <form onsubmit="saveSettings(event)" class="mt"><label>Nome do negócio<input name="name" value="${esc(comp.name)}" required></label>
@@ -348,6 +378,7 @@ window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
  const trH=trialInfo(comp);
  $('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i></div><h1>${esc(comp.name)}</h1>
  <p class="mut">${theme(comp.segment).label} · ${trH?(trH.expired?'teste grátis encerrado em '+br(trH.until):'teste grátis até '+br(trH.until)+(trH.daysLeft===0?' (último dia)':' ('+trH.daysLeft+' dia(s) restante(s))')):'plano até '+br(comp.paid_until)}</p>${body}${lojNav(tab)}`};
+window.lojConfirmDeposit=async id=>{try{const {data}=await sb.auth.getSession();const r=await fetch('/api/deposit',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(data?.session?.access_token||'')},body:JSON.stringify({action:'confirm',booking_id:id})}),j=await r.json();if(!r.ok||!j.ok)return toast(j.error||'Não foi possível confirmar.');toast('Sinal confirmado ✓ Agendamento confirmado.');lojistaTab('agenda')}catch(_){toast('Falha de conexão.')}};
 window.lojCancel=async id=>{if(!confirm('Cancelar este agendamento?'))return;const r=await sb.from('bookings').update({status:'cancelled'}).eq('id',id);if(r.error)return toast('Não foi possível cancelar. Tente novamente.');toast('Cancelado');lojistaTab('agenda')};
 window.manualBook=async e=>{e.preventDefault();const f=new FormData(e.target);
  const wa=normalizeWhatsapp(f.get('whatsapp'));if(wa.length<10||wa.length>11)return toast('Confira o WhatsApp com DDD.');
@@ -371,6 +402,9 @@ window.saveSettings=async e=>{e.preventDefault();const f=new FormData(e.target);
  const r=await sb.from('companies').update({name:String(f.get('name')).trim(),whatsapp:wa,segment:f.get('segment')}).eq('slug',comp.slug);
  if(r.error)return toast('Não foi possível salvar. Tente novamente.');
  setAcc(f.get('segment'));toast('Salvo');lojistaTab('ajustes')};
+window.saveDeposit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const {data}=await sb.auth.getSession();
+ const r=await fetch('/api/deposit',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(data?.session?.access_token||'')},body:JSON.stringify({action:'save',deposit:{mode:f.get('mode'),percent:+f.get('percent'),pix_key:String(f.get('pix_key')).trim(),pix_name:String(f.get('pix_name')).trim()}})}),j=await r.json();
+ if(!r.ok||!j.ok)return toast(j.error||'Não foi possível salvar.');toast('Sinal salvo ✓')}catch(_){toast('Falha de conexão.')}};
 window.changePass=async e=>{e.preventDefault();const f=new FormData(e.target);const r=await sb.auth.updateUser({password:String(f.get('password'))});toast(r.error?'Não foi possível trocar a senha.':'Senha atualizada')};
 // ---- Master (login usuário/senha via env MASTER_USER/MASTER_PASSWORD no servidor)
 function masterLoginHTML(msg=''){return `<div class="loginwrap"><div class="logo">Agenda<b>Go</b><i>.</i></div>
@@ -426,6 +460,6 @@ window.renewCo=async slug=>{try{const j=await masterRequest('renew',{slug});toas
 window.setCoStatus=async(slug,status)=>{if(status==='suspended'&&!confirm('Suspender esta empresa? O link para de aceitar agendamentos.'))return;try{await masterRequest('status',{slug,status});toast('Status atualizado');masterTab('empresas')}catch(e){toast(e.message)}};
 window.finAdd=async e=>{e.preventDefault();const f=new FormData(e.target);try{await masterRequest('financial-entry',{kind:f.get('kind'),description:f.get('description'),amount:Number(f.get('amount'))});masterTab('financeiro')}catch(err){toast(err.message)}};
 window.resolveSup=async id=>{try{await masterRequest('resolve-support',{id});masterTab('suporte')}catch(e){toast(e.message)}};
-window.termsPage=()=>{$('#app').innerHTML='<div class="card"><h2>Termos e privacidade</h2><p class="mut">O AgendaGo organiza agendamentos do seu negócio. Você é responsável pelos serviços, preços e horários cadastrados. Conta nova ganha 5 dias de teste grátis com a agenda liberada; ao fim do teste, sem pagamento, o link pausa. A assinatura paga é ativada após conferência manual do Pix pelo dono.</p><p class="mut">Dados coletados: nome do negócio, responsável, WhatsApp, e-mail de acesso, serviços e agendamentos (nome/WhatsApp do cliente), usados só para operar a agenda e suporte. Não vendemos dados. Você pode pedir correção/exclusão pelo suporte no WhatsApp.</p><button class="btn" onclick="go(\'/\')">Voltar</button></div>'};
+window.termsPage=()=>{$('#app').innerHTML='<div class="card"><h2>Termos e privacidade</h2><p class="mut">O AgendaGo organiza agendamentos do seu negócio. Você é responsável pelos serviços, preços e horários cadastrados. Conta nova ganha 5 dias de teste grátis com a agenda liberada; ao fim do teste, sem pagamento, o link pausa. A assinatura paga é ativada após conferência manual do Pix pelo dono. Se a lojista ativar sinal, ele é pago via Pix direto para ela; o AgendaGo apenas registra a reserva (30 minutos) e a confirmação manual dela, sem intermediar o dinheiro.</p><p class="mut">Dados coletados: nome do negócio, responsável, WhatsApp, e-mail de acesso, serviços e agendamentos (nome/WhatsApp do cliente), usados só para operar a agenda e suporte. Não vendemos dados. Você pode pedir correção/exclusão pelo suporte no WhatsApp.</p><button class="btn" onclick="go(\'/\')">Voltar</button></div>'};
 if(typeof document!=='undefined')init();
-if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc,normalizeWhatsapp,waLink,extractSlug,statusLabel,groupBookingsByDay,trialInfo};
+if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc,normalizeWhatsapp,waLink,extractSlug,statusLabel,groupBookingsByDay,trialInfo,depositCalc};

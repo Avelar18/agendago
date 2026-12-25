@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { guard, parseBody, json, supabaseEnv } from './_guard.js';
+import { readDeposit, depositActive, depositCalc, expireDeposits, DEPOSIT_MINUTES } from './deposit.js';
 
 // Public writes (booking + support) go through here so they are validated and
 // rate-limited server-side; anon has no direct INSERT on these tables anymore.
@@ -57,14 +58,24 @@ export default async function handler(req, res) {
     const c = Array.isArray(comp.data) ? comp.data[0] : null;
     if (!c || c.status !== 'active' || (c.paid_until && c.paid_until < spToday()))
       return json(res, 404, { ok: false, error: 'Negócio indisponível para agendamento.' });
-    const svc = await db(base, service, `services?select=name&company_slug=eq.${slug}&active=eq.true&name=eq.${encodeURIComponent(b.service_name.trim())}&limit=1`);
+    const svc = await db(base, service, `services?select=name,price&company_slug=eq.${slug}&active=eq.true&name=eq.${encodeURIComponent(b.service_name.trim())}&limit=1`);
     if (!Array.isArray(svc.data) || !svc.data.length)
       return json(res, 400, { ok: false, error: 'Serviço indisponível.' });
+    await expireDeposits(base, service, b.slug);
+    const dep = await readDeposit(base, service, b.slug);
+    const price = Number(svc.data[0].price);
+    const wantDeposit = depositActive(dep) && price > 0 && (dep.mode === 'required' || b.pay_deposit === true);
+    const calc = wantDeposit ? depositCalc(price, dep.percent) : null;
+    if (calc) {
+      const pend = await db(base, service, `bookings?select=id&company_slug=eq.${slug}&client_whatsapp=eq.${digits(b.client_whatsapp)}&status=eq.awaiting_deposit`);
+      if (Array.isArray(pend.data) && pend.data.length >= 2)
+        return json(res, 429, { ok: false, error: 'Você já tem reservas aguardando sinal. Pague ou aguarde expirar.' });
+    }
     const code = crypto.randomBytes(6).toString('hex').toUpperCase(); // 48-bit, server-chosen
     const r = await db(base, service, 'bookings', 'POST', {
       company_slug: b.slug, service_name: b.service_name.trim(), client_name: b.client_name.trim(),
       client_whatsapp: digits(b.client_whatsapp), booking_date: b.booking_date,
-      booking_time: b.booking_time, code, status: 'confirmed'
+      booking_time: b.booking_time, code, status: calc ? 'awaiting_deposit' : 'confirmed'
     });
     if (!r.ok) {
       const msg = String(r.data?.message || '');
@@ -72,6 +83,8 @@ export default async function handler(req, res) {
         return json(res, 409, { ok: false, error: 'Horário acabou de ser ocupado. Escolha outro.' });
       return json(res, 500, { ok: false, error: 'Erro ao confirmar agendamento. Tente novamente.' });
     }
-    return json(res, 201, { ok: true, code });
+    return json(res, 201, { ok: true, code, status: calc ? 'awaiting_deposit' : 'confirmed',
+      ...(calc ? { deposit: { ...calc, pix_key: dep.pix_key, pix_name: dep.pix_name, minutes: DEPOSIT_MINUTES,
+        expires_at: new Date(Date.now() + DEPOSIT_MINUTES * 60000).toISOString() } } : {}) });
   } catch (_) { return json(res, 500, { ok: false, error: 'Falha interna. Tente novamente.' }); }
 }

@@ -109,3 +109,13 @@ test('trialInfo: 5 dias grátis, último dia, vencido e conta paga', () => {
   assert.equal(trialInfo(null), null);
   assert.equal(trialInfo({ paid_until: '2026-12-30' }), null);
 });
+
+test('sinal 50%: cálculo, restante e inválidos', () => {
+  const app = require('../app.js');
+  assert.deepEqual(app.depositCalc(150, 50), { total: 150, percent: 50, amount: 75, remaining: 75 });
+  assert.deepEqual(app.depositCalc(99.9, 50), { total: 99.9, percent: 50, amount: 49.95, remaining: 49.95 });
+  assert.equal(app.depositCalc(0, 50), null);
+  assert.equal(app.depositCalc(100, 0), null);
+  assert.equal(app.depositCalc(100, 101), null);
+  assert.equal(app.statusLabel('awaiting_deposit'), 'aguardando sinal');
+});
