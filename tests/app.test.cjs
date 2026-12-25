@@ -96,3 +96,16 @@ test('agenda da lojista: calendário agrupa por dia ordenado por horário', () =
   assert.match(app, /lojAgendaHTML/);
   assert.match(app, /lojCalPick/);
 });
+
+test('trialInfo: 5 dias grátis, último dia, vencido e conta paga', () => {
+  const { trialInfo } = require('../app.js');
+  const c = { created_at: '2026-12-25T15:00:00Z', paid_until: '2026-12-30' };
+  assert.equal(trialInfo(c, new Date(2026, 11, 25, 12)).daysLeft, 5);
+  assert.equal(trialInfo(c, new Date(2026, 11, 30, 12)).daysLeft, 0);
+  assert.equal(trialInfo(c, new Date(2026, 11, 30, 12)).expired, false);
+  assert.equal(trialInfo(c, new Date(2026, 11, 31, 12)).expired, true);
+  // pagou: paid_until salta meses -> não é mais trial
+  assert.equal(trialInfo({ created_at: c.created_at, paid_until: '2027-01-30' }, new Date(2026, 11, 26)), null);
+  assert.equal(trialInfo(null), null);
+  assert.equal(trialInfo({ paid_until: '2026-12-30' }), null);
+});

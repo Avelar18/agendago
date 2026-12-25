@@ -7,6 +7,15 @@ const normalizeWhatsapp=v=>{let d=String(v||'').replace(/\D/g,'');if((d.length==
 const waLink=v=>{const d=normalizeWhatsapp(v);return d?'https://wa.me/55'+d:''};
 const statusLabel=v=>({confirmed:'confirmado',cancelled:'cancelado',pending:'aguardando',trial:'teste grátis',active:'ativa',suspended:'suspensa',open:'aberto',resolved:'resolvido'}[v]||v);
 const extractSlug=v=>{let t=String(v||'').trim();try{if(/^https?:\/\//i.test(t))t=new URL(t).pathname}catch(e){}return slugify(t.split(/[/?#]/).filter(Boolean).pop()||'')};
+// Teste grátis: conta nova nasce active com paid_until = cadastro + 5 dias (api/tenant-signup).
+// Sem coluna própria, reconhece o trial pela janela curta; ao pagar, paid_until salta meses e some.
+function trialInfo(c,now=new Date()){if(!c||!c.paid_until||!c.created_at)return null;
+ const created=new Date(c.created_at),until=new Date(c.paid_until+'T23:59:59');
+ if(isNaN(created)||isNaN(until))return null;
+ const windowDays=(new Date(c.paid_until+'T12:00')-new Date(created.toISOString().slice(0,10)+'T12:00'))/86400000;
+ if(windowDays<0||windowDays>6)return null;
+ const daysLeft=Math.round((new Date(c.paid_until+'T12:00')-new Date(now.getFullYear(),now.getMonth(),now.getDate(),12))/86400000);
+ return{until:c.paid_until,daysLeft,expired:daysLeft<0}}
 window.copyText=async t=>{try{await navigator.clipboard.writeText(t);toast('Copiado')}catch(e){toast('Não foi possível copiar. Selecione e copie manualmente.')}};
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
 const dstr=d=>{const x=new Date(d);return [x.getFullYear(),String(x.getMonth()+1).padStart(2,'0'),String(x.getDate()).padStart(2,'0')].join('-')},br=d=>d?new Date(d+'T12:00').toLocaleDateString('pt-BR'):'-';
@@ -50,7 +59,7 @@ const THEMES={
  outro:{label:'Outro serviço',acc:'#2451e6',hours:[9,18],services:[['Atendimento',60,100]]}};
 const theme=k=>THEMES[k]||THEMES.outro;
 function setAcc(k){document.documentElement.style.setProperty('--acc',theme(k).acc)}
-const PLANS=[[1,15,'pra testar'],[3,39,'economize R$ 6'],[12,149,'melhor preço']];
+const PLANS=[[1,15,'mensal'],[3,39,'economize R$ 6'],[12,149,'melhor preço']];
 async function init(){try{cfg=await(await fetch('/api/config')).json()}catch(e){}
  if(cfg.supabaseUrl&&cfg.supabaseAnonKey&&window.supabase)sb=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
  const q=new URLSearchParams(location.search),path=location.pathname.slice(1);
@@ -81,13 +90,13 @@ window.support=async e=>{e.preventDefault();const f=new FormData(e.target),wa=no
 // ---- Vendas: 1) plano 2) criar conta 3) pagamento (QR só aqui)
 window.sales=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i></div>
  <div class="hero"><h1>Comece em minutos.</h1><p class="mut">Conta nova ganha <b>5 dias grátis</b> com agenda liberada, sem cartão. Escolha o plano para depois do teste; o pagamento vem só se quiser continuar.</p></div>
- <div class="card"><h2>1. Escolha seu plano</h2>
+ <div class="card"><h2>1. Escolha o plano para depois do teste</h2><p class="mut">Os primeiros <b>5 dias são grátis</b> em qualquer plano. Você só paga se quiser continuar.</p>
  <div class="plans">${PLANS.map(([m,v,t])=>`<button type="button" class="plan ${m===plan.m?'on':''}" onclick="setPlan(${m},${v},this)"><span class="tag">${t}</span><br><b>${money(v)}</b><br><span class="mut">${m} ${m===1?'mês':'meses'}</span></button>`).join('')}</div>
- <button class="btn mt" onclick="register()">Criar minha conta</button>
+ <button class="btn mt" onclick="register()">Começar 5 dias grátis</button>
  <button class="btn ghost mt" onclick="lojistaLogin()">Já tenho conta — entrar</button></div>
  <button class="btn ghost" onclick="home()">Voltar</button>`};
 window.register=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i></div>
- <div class="card"><h2>2. Crie sua conta</h2><p class="mut">Plano escolhido: <b>${plan.m} mês(es) — ${money(plan.v)}</b> · <a href="#" onclick="sales();return false">trocar</a></p>
+ <div class="card"><h2>2. Crie sua conta</h2><p class="mut">Plano após o teste: <b>${plan.m} mês(es) — ${money(plan.v)}</b> · <a href="#" onclick="sales();return false">trocar</a></p>
  <form onsubmit="signup(event)">
  <label>Nome da empresa<input name="company" required placeholder="Salão Super Vaidosa"></label>
  <label>Ramo<select name="segment" onchange="fillServices(this.value)">${Object.entries(THEMES).map(([k,t])=>`<option value="${k}">${t.label}</option>`).join('')}</select></label>
@@ -97,7 +106,7 @@ window.register=()=>{$('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.<
  <label>Senha<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
  <p class="small">Use um e-mail válido. Ele será seu login e poderá ser usado para recuperar o acesso.</p>
  <label style="font-weight:400"><input type="checkbox" required style="width:auto"> Aceito os <a href="#" onclick="event.preventDefault();termsPage()">termos e a privacidade</a> e o uso dos meus dados para operar a agenda (LGPD).</label>
- <button class="btn mt">Criar conta</button></form></div>
+ <p class="small">Ao criar, sua agenda já nasce liberada por <b>5 dias grátis</b>, sem cartão e sem pagar agora.</p><button class="btn mt">Criar conta e começar grátis</button></form></div>
  <button class="btn ghost" onclick="sales()">Voltar</button>`;fillServices('salao')};
 window.fillServices=k=>{$('#svc').value=theme(k).services.map(s=>s[0]+' - '+s[2]).join('\n')};
 window.setPlan=(m,v,el)=>{plan={m,v};document.querySelectorAll('.plan').forEach(e=>e.classList.remove('on'));if(el)el.classList.add('on')};
@@ -124,7 +133,7 @@ async function finishCompanySignup(data,accessToken){
  localStorage.removeItem('pendingCompanySignup');comp=j.company;loj={user_id:comp.owner_user_id,company_slug:comp.slug};sessionStorage.loj=JSON.stringify({s:comp.slug});setAcc(comp.segment);
  $('#app').innerHTML='<div class="logo">Agenda<b>Go</b><i>.</i></div><div class="card" style="text-align:center"><h2>Conta criada ✓</h2><p><b>'+esc(comp.name)+'</b><br>Plano '+comp.plan_months+' mês(es) — '+money(comp.plan_value)+'<br>Protocolo '+esc(j.protocol)+'<br>Seu link: <b>'+location.origin+'/'+esc(comp.slug)+'</b></p><p><span class=\"badge ok\">teste grátis ativo até '+br(comp.paid_until)+'</span></p><p class=\"mut\">Seu link já aceita agendamentos. Ao fim dos 5 dias, sem pagamento ele pausa sozinho.</p><button class=\"btn mt\" onclick=\"lojistaTab(\'agenda\')\">Ir para minha agenda</button><button class=\"btn soft mt\" onclick=\"lojistaTab(\'assinatura\')\">Ver planos e pagar depois</button></div>';
 }
-window.signup=async e=>{e.preventDefault();if(!needSb()||window._busy)return;window._busy=true;const btn=e.target.querySelector('button');if(btn){btn.disabled=true;btn.textContent='Criando conta…'}try{await signupInner(e)}finally{window._busy=false;if(btn&&document.contains(btn)){btn.disabled=false;btn.textContent='Criar conta'}}};
+window.signup=async e=>{e.preventDefault();if(!needSb()||window._busy)return;window._busy=true;const btn=e.target.querySelector('button');if(btn){btn.disabled=true;btn.textContent='Criando conta…'}try{await signupInner(e)}finally{window._busy=false;if(btn&&document.contains(btn)){btn.disabled=false;btn.textContent='Criar conta e começar grátis'}}};
 async function signupInner(e){const f=new FormData(e.target);
  const slug=slugify(f.get('company')),lines=f.get('services').split('\n').map(l=>l.trim()).filter(Boolean);
  const services=lines.map(line=>{const m=line.match(/^(.*?)(?:\s*-\s*(\d+(?:[.,]\d{1,2})?))?$/);const nm=(m?.[1]||line).trim(),known=Object.values(THEMES).flatMap(t=>t.services).find(x=>x[0].toLowerCase()===nm.toLowerCase());return{name:nm,duration_min:known?known[1]:60,price:m?.[2]?Number(m[2].replace(',','.')):null}});
@@ -290,9 +299,13 @@ window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
  let body='';
  if(tab==='assinatura'){plan={m:comp.plan_months||1,v:+comp.plan_value||15};
   const active=comp.status==='active'&&!(comp.paid_until&&new Date(comp.paid_until+'T23:59')<new Date());
+  const tr=trialInfo(comp);
+  const statusTxt=tr?(tr.expired?'teste grátis encerrado em '+br(tr.until):'teste grátis até '+br(tr.until)+(tr.daysLeft===0?' — último dia':' — '+tr.daysLeft+' dia(s) restante(s)')):(active?'ativa até '+br(comp.paid_until):comp.status==='pending'?'aguardando pagamento/confirmação':'vencida ou suspensa');
   body=`<div class="card"><h3>Status da assinatura</h3>
-  <p><span class="badge ${active?'ok':'warn'}">${active?'ativa até '+br(comp.paid_until):comp.status==='pending'?'aguardando pagamento/confirmação':'vencida ou suspensa'}</span></p>
-  <p class="mut">Seu link: <b>${location.origin}/${esc(comp.slug)}</b>${active?'':'<br>O link abre para clientes após a ativação. Enquanto isso, configure serviços e bloqueios à vontade.'}</p></div>
+  <p><span class="badge ${active?'ok':'warn'}">${statusTxt}</span></p>
+  ${tr&&!tr.expired?'<p class="mut">Você está nos <b>5 dias grátis</b>: agenda liberada, sem cartão. Pague o Pix abaixo quando quiser continuar — os dias restantes do teste somam ao plano. Sem pagamento, o link pausa sozinho ao fim do teste.</p>':''}
+  ${tr&&tr.expired?'<p class="mut">Seu teste de 5 dias acabou e o link está pausado para novos agendamentos. Pague o Pix abaixo para reativar na hora após a conferência.</p>':''}
+  <p class="mut">Seu link: <b>${location.origin}/${esc(comp.slug)}</b>${active?'':'<br>O link volta a aceitar agendamentos após a ativação. Enquanto isso, configure serviços e bloqueios à vontade.'}</p></div>
   <div class="card"><h3>Plano</h3><div class="plans">${PLANS.map(([m,v,t])=>`<button type="button" class="plan ${m===plan.m?'on':''}" onclick="setPlan(${m},${v},this);document.getElementById('pix').innerHTML=''"><span class="tag">${t}</span><br><b>${money(v)}</b><br><span class="mut">${m} ${m===1?'mês':'meses'}</span></button>`).join('')}</div>
   <h3>Forma de pagamento</h3><button class="btn" onclick="showPix()">Pagar com Pix</button>
   <div id="pix" class="mt"></div>
@@ -332,8 +345,9 @@ window.lojistaTab=async tab=>{if(!loj)return lojistaLogin();
   <details><summary>Trocar senha</summary><form onsubmit="changePass(event)" class="mt">
   <label>Nova senha<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><button class="btn ghost">Trocar</button></form></details>
   <p class="small">Agenda de 1 profissional por empresa. Lembrete automático no WhatsApp: fase 2 — por enquanto use o botão WhatsApp em cada agendamento.</p></div>`}
+ const trH=trialInfo(comp);
  $('#app').innerHTML=`<div class="logo">Agenda<b>Go</b><i>.</i></div><h1>${esc(comp.name)}</h1>
- <p class="mut">${theme(comp.segment).label} · plano até ${br(comp.paid_until)}</p>${body}${lojNav(tab)}`};
+ <p class="mut">${theme(comp.segment).label} · ${trH?(trH.expired?'teste grátis encerrado em '+br(trH.until):'teste grátis até '+br(trH.until)+(trH.daysLeft===0?' (último dia)':' ('+trH.daysLeft+' dia(s) restante(s))')):'plano até '+br(comp.paid_until)}</p>${body}${lojNav(tab)}`};
 window.lojCancel=async id=>{if(!confirm('Cancelar este agendamento?'))return;const r=await sb.from('bookings').update({status:'cancelled'}).eq('id',id);if(r.error)return toast('Não foi possível cancelar. Tente novamente.');toast('Cancelado');lojistaTab('agenda')};
 window.manualBook=async e=>{e.preventDefault();const f=new FormData(e.target);
  const wa=normalizeWhatsapp(f.get('whatsapp'));if(wa.length<10||wa.length>11)return toast('Confira o WhatsApp com DDD.');
@@ -393,10 +407,11 @@ window.masterTab=async tab=>{if(!sessionStorage.masterToken)return masterGate();
  if(tab==='empresas'){const companies=j.companies||[],signups=j.signups||[];
   body=`<div class="card"><h3>Empresas (${companies.length})</h3>${companies.map(c=>{const s=signups.find(x=>x.slug===c.slug);
    return `<div class="item"><b>${esc(c.name)}</b> <span class="mut">/${esc(c.slug)} · ${theme(c.segment).label}</span><br>
-   <span class="badge ${c.status==='active'?'ok':c.status==='pending'?'warn':'bad'}">${s&&s.status==='trial'?'teste grátis':statusLabel(c.status)}</span>${s&&s.status==='trial'&&c.paid_until?` <span class="badge warn">${Math.max(0,Math.ceil((new Date(c.paid_until+'T23:59')-new Date())/86400000))} dia(s) de teste</span>`:''}
+   <span class="badge ${c.status==='active'&&!(s&&s.status==='trial'&&trialInfo(c)?.expired)?'ok':c.status==='pending'||(s&&s.status==='trial')?'warn':'bad'}">${s&&s.status==='trial'?(trialInfo(c)?.expired?'teste vencido':'teste grátis'):statusLabel(c.status)}</span>${s&&s.status==='trial'&&c.paid_until&&!trialInfo(c)?.expired?` <span class="badge warn">${trialInfo(c)?.daysLeft??0} dia(s) de teste restante(s)</span>`:''}
    <span class="mut">plano ${c.plan_months}m ${money(c.plan_value)} · até ${br(c.paid_until)}${s?' · protocolo '+esc(s.protocol):''}</span>
    <div class="row mt">${c.status==='pending'||(s&&s.status==='trial')?`<button class="btn sm" onclick="approvePix('${esc(c.slug)}')">Aprovar Pix</button>`:''}
-   ${c.status==='active'&&!(s&&s.status==='trial')?`<button class="btn soft sm" onclick="renewCo('${esc(c.slug)}')">Renovar</button><button class="btn danger sm" onclick="setCoStatus('${esc(c.slug)}','suspended')">Suspender</button>`:''}
+   ${c.status==='active'&&!(s&&s.status==='trial')?`<button class="btn soft sm" onclick="renewCo('${esc(c.slug)}')">Renovar</button>`:''}
+   ${c.status==='active'?`<button class="btn danger sm" onclick="setCoStatus('${esc(c.slug)}','suspended')">Suspender</button>`:''}
    ${c.status==='suspended'?`<button class="btn soft sm" onclick="setCoStatus('${esc(c.slug)}','active')">Reativar</button>`:''}
    ${c.whatsapp?`<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(c.whatsapp)}">WhatsApp</a>`:''}</div></div>`}).join('')||'<p class="mut">Nenhuma empresa ainda.</p>'}</div>`}
  if(tab==='financeiro'){const fin=j.entries||[],ent=fin.filter(x=>x.kind==='entrada').reduce((a,x)=>a+ +x.amount,0),sai=fin.filter(x=>x.kind==='saida').reduce((a,x)=>a+ +x.amount,0);
@@ -413,4 +428,4 @@ window.finAdd=async e=>{e.preventDefault();const f=new FormData(e.target);try{aw
 window.resolveSup=async id=>{try{await masterRequest('resolve-support',{id});masterTab('suporte')}catch(e){toast(e.message)}};
 window.termsPage=()=>{$('#app').innerHTML='<div class="card"><h2>Termos e privacidade</h2><p class="mut">O AgendaGo organiza agendamentos do seu negócio. Você é responsável pelos serviços, preços e horários cadastrados. Conta nova ganha 5 dias de teste grátis com a agenda liberada; ao fim do teste, sem pagamento, o link pausa. A assinatura paga é ativada após conferência manual do Pix pelo dono.</p><p class="mut">Dados coletados: nome do negócio, responsável, WhatsApp, e-mail de acesso, serviços e agendamentos (nome/WhatsApp do cliente), usados só para operar a agenda e suporte. Não vendemos dados. Você pode pedir correção/exclusão pelo suporte no WhatsApp.</p><button class="btn" onclick="go(\'/\')">Voltar</button></div>'};
 if(typeof document!=='undefined')init();
-if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc,normalizeWhatsapp,waLink,extractSlug,statusLabel,groupBookingsByDay};
+if(typeof module!=='undefined')module.exports={crc16,pixPayload,validatePixPayload,slugify,validBookingInput,secureBookingCode,esc,normalizeWhatsapp,waLink,extractSlug,statusLabel,groupBookingsByDay,trialInfo};
