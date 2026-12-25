@@ -64,7 +64,7 @@ function needSb(){if(sb)return true;$('#app').innerHTML='<div class="card"><h2>Q
 function home(){$('#app').innerHTML=`
  <div class="hero"><div class="logo">Agenda<b>Go</b><i>.</i></div>
  <h1>Seus clientes marcam horário sozinhos, a qualquer hora.</h1>
- <p class="mut">Sem WhatsApp travado, sem caderno, sem confusão. Link na bio, agenda organizada e bloqueio automático de quem não pagou.</p><div class="agstrip"><div><b>09:00</b><span>Manicure</span></div><div><b>10:30</b><span>Corte</span></div><div><b>14:00</b><span>Estética</span></div><div><b>16:00</b><span>Livre</span></div></div></div>
+ <p class="mut">Sem WhatsApp travado, sem caderno, sem confusão. Link na bio, agenda organizada e bloqueio automático de quem não pagou.</p></div>
  <div class="card"><h2>Como você quer entrar?</h2>
   <button class="btn" onclick="clienteEntry()">Sou cliente</button>
   <button class="btn ghost mt" onclick="lojistaLogin()">Sou lojista</button>
